@@ -135,7 +135,7 @@ def cmd_embed(a):
     from .backends.embed import Embedder, TEXT, VL
     from .embed import index
     from .evaluation import default_backends
-    from .search import read_policy
+    from .search import effective_policy as read_policy
     con = _con()
     if a.model:
         jobs = [(Embedder(a.model),("turn","turn_self"))]
@@ -171,13 +171,15 @@ def cmd_search(a):
         raise ValueError("supply a search query or --feature")
     result = search(connect_core(config.DB_PATH),a.query,mode="strict" if a.strict else "fast",images_only=a.images,
                     answers=a.answers,terms=a.terms.split(",") if a.terms is not None else None,force_expand=a.expand,
-                    since=a.since,until=a.until,sort=a.sort)
+                    since=a.since,until=a.until,sort=a.sort,cap=None if a.all or a.strict else a.limit)
     if a.json:
         print(json.dumps(result,ensure_ascii=False))
         return
     for notice in result["notices"]:
         print(notice)
     print(json.dumps(result["counts"],ensure_ascii=False))
+    if result["counts"]["conversations_omitted"]:
+        print(f"共 {result['counts']['candidates']} 个候选，显示前 {len(result['results'])} 个；--all 显示全部")
     for row in result["results"]:
         print(f"\n{row['first_ts'][:10]} → {row['last_ts'][:10]}  {row['n_turns']}轮  {row['hits']}处命中")
         print(row["first_prompt"])
@@ -216,7 +218,11 @@ def cmd_eval(a):
         elif a.prepare or a.extend_pool:
             if a.carry_review:
                 review.carry_decisions(db,a.carry_review)
-            review.candidate_frame(con,db,rows,ev.default_backends(),progress=lambda r:print(json.dumps(r),flush=True))
+            if a.design=="v2":
+                from .frame_v2 import candidate_frame_v2
+                candidate_frame_v2(con,db,rows,progress=lambda r:print(json.dumps(r,ensure_ascii=False),flush=True))
+            else:
+                review.candidate_frame(con,db,rows,ev.default_backends(),progress=lambda r:print(json.dumps(r),flush=True))
             print(json.dumps(review.status(db,rows)["totals"]))
         elif a.label:
             print("已保存",review.label_batch(db,rows,a.batch))
@@ -231,6 +237,9 @@ def cmd_eval(a):
             from .photo_review import checklist
             checklist(db,rows,a.checklist)
             print(a.checklist)
+        elif a.fast_report or db.execute("SELECT v FROM review_meta WHERE k='design'").fetchone():
+            from .frame_v2 import fast_report
+            print(json.dumps(fast_report(db,rows),ensure_ascii=False,indent=2))
         else:
             from .stratified_metrics import report
             print(json.dumps(report(con,db,rows,score_only=a.score_reranker,persist=a.calibrate),ensure_ascii=False,indent=2))
@@ -257,7 +266,7 @@ def cmd_facts(a):
     from .fact_merge import merge
     from .fact_review import verify,export_facts,review_sample
     from .facts import extract
-    from .search import read_policy
+    from .search import effective_policy as read_policy
     con = _con()
     if a.action=="extract":
         result = extract(con,LocalLLM(),a.limit)
@@ -329,7 +338,7 @@ def cmd_rec(a):
     from .rec_eval import backtest
     from .rec_output import recommend
     from .recommend import representations
-    from .search import read_policy
+    from .search import effective_policy as read_policy
     con = _con()
     if a.action=="detect-watched":
         result = review(con,config.OUT,input if a.label else None) if a.review or a.label else detect(con,LocalLLM(),a.limit)
@@ -363,7 +372,7 @@ def cmd_topics(a):
     from .analysis.report import analyze
     from .backends.embed import VL
     from .backends.llm import LocalLLM
-    from .search import read_policy
+    from .search import effective_policy as read_policy
     from .topics import build,name_topics
     con = _con()
     if a.action=="build":
@@ -475,11 +484,12 @@ def main(argv=None):
     s = sub.add_parser("search", help="retrieve conversations by keyword and meaning")
     s.add_argument("query",nargs="?")
     s.add_argument("--feature",type=int)
-    for flag in ("strict","images","answers","json","expand"):
+    for flag in ("strict","images","answers","json","expand","all"):
         s.add_argument("--"+flag,action="store_true")
     for flag in ("terms","since","until"):
         s.add_argument("--"+flag)
-    s.add_argument("--sort",choices=["time","score"],default="time")
+    s.add_argument("--sort",choices=["time","score"],help="default: score for fast, time for strict")
+    s.add_argument("--limit",type=int,default=50,help="conversations to show (--all shows every candidate)")
     s.set_defaults(f=cmd_search)
     from .backends.embed import VL, TEXT
     s = sub.add_parser("eval",help="prepare private comparison pools, review labels or measure acceptance")
@@ -489,6 +499,8 @@ def main(argv=None):
     s.add_argument("--pool-source",choices=("gemini","aistudio"),help="limit candidate-vector updates to one source")
     s.add_argument("--review-db",type=Path,help="private stratified review database")
     s.add_argument("--carry-review",type=Path,help="retain owner decisions when preparing a fresh frame")
+    s.add_argument("--design",choices=("v1","v2"),default="v2",help="review frame design (v2: 2026-12 rank bands)")
+    s.add_argument("--fast-report",action="store_true",help="design-weighted fast metrics without model calls")
     s.add_argument("--batch",type=int,default=30,help="maximum decisions in this session")
     group.add_argument("--photos",action="store_true",help="pick target images in the local browser")
     group.add_argument("--checklist",type=Path,help="write a private read-only HTML checklist to a new file")

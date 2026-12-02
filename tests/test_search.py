@@ -43,6 +43,9 @@ class SearchTest(unittest.TestCase):
         rendezvous = Barrier(2, timeout=5)
         original = self.embed.embed_texts
         def expand(messages):
+            batch = json.loads(messages[-1]["content"]) if messages[-1]["content"].startswith("{") else None
+            if batch and "candidates" in batch:
+                return {"results":[dict(conv_id=r["conv_id"],relevant=True,reason="r") for r in batch["candidates"]]}
             rendezvous.wait()
             return {"terms":["green"]}
         def embed(texts,kind):
@@ -53,7 +56,7 @@ class SearchTest(unittest.TestCase):
             search(self.con,"topic",mode="strict",llm=llm,indexes=[self.idx],cap=0)
         search(self.con,"another",mode="strict",terms=["green"],force_expand=True,
                llm=llm,indexes=[self.idx],cap=0)
-        self.assertEqual(len(llm.calls),1)
+        self.assertEqual(sum("candidates" not in c[0][-1]["content"] for c in llm.calls),1)
 
     def test_parallel_judgments_keep_batches_separate_and_reuse_committed_rows(self):
         from latentself.search import _judge
@@ -88,6 +91,17 @@ class SearchTest(unittest.TestCase):
     def run_search(self,query="green",**kwargs):
         return search(self.con,query,terms=[],indexes=[self.idx],sort="score",**kwargs)
 
+    def test_strict_judges_every_candidate_not_only_the_shown_ones(self):
+        seen = []
+        def judge(messages):
+            batch = json.loads(messages[-1]["content"])["candidates"]
+            seen.extend(r["conv_id"] for r in batch)
+            return {"results":[dict(conv_id=r["conv_id"],relevant=True,reason="r") for r in batch]}
+        out = self.run_search(mode="strict",llm=FakeLLM(judge),cap=1)
+        self.assertEqual(len(seen),3)
+        self.assertEqual(len(out["results"]),1)
+        self.assertEqual(out["counts"]["conversations_omitted"],2)
+
     def test_union_shared_turns_filters_and_counted_cap(self):
         out = self.run_search(top_k=1,cap=2)
         self.assertEqual(len(out["results"]),2)
@@ -96,7 +110,9 @@ class SearchTest(unittest.TestCase):
         full = self.run_search(top_k=0)
         self.assertEqual(full["results"][0]["conv_id"],"ab")
         self.assertEqual(full["results"][0]["hits"],2)
-        self.assertAlmostEqual(full["results"][0]["score"],1+0.05*__import__("math").log(3))
+        # Reciprocal rank fusion: tied keyword hits share rank 1 in both original-word routes.
+        self.assertAlmostEqual(full["results"][0]["score"],2/61)
+        self.assertEqual(full["counts"]["candidates"],3)
         self.assertEqual([r["conv_id"] for r in self.run_search(since="2020-02",until="2020-02")["results"]],["ab"])
         self.assertEqual(self.run_search(images_only=True)["results"],[])
 
@@ -147,3 +163,18 @@ class SearchTest(unittest.TestCase):
         out = self.run_search(mode="strict",llm=FakeLLM(judge))
         self.assertEqual(len(out["results"]),3)
         self.assertEqual(calls[1:],[calls[0][-1:]])
+
+
+class FuseTest(unittest.TestCase):
+    def test_rank_fusion_ignores_score_scales_and_shares_tied_ranks(self):
+        from latentself.search import fuse
+        members = [("a","t1"),("b","t2"),("c","t3"),("c","t4")]
+        # The image route uses a much larger cosine scale; only ranks may matter.
+        ranked,groups = fuse({"text":{"t1":0.30,"t2":0.10},"image":{"t3":0.90,"t2":0.80},
+                              "orig_prompt":{"t1":1.0,"t4":1.0}},members,k=60)
+        scores = dict((cid,v) for v,cid in ranked)
+        self.assertAlmostEqual(scores["a"],1/61+1/61)          # text rank 1 + keyword tie rank 1
+        self.assertAlmostEqual(scores["b"],1/62+1/62)          # text rank 2 + image rank 2
+        self.assertAlmostEqual(scores["c"],1/61+1/61)          # image rank 1 + keyword tie rank 1
+        self.assertEqual(groups["c"]["t3"][1],{"semantic"})
+        self.assertEqual(groups["c"]["t4"][1],{"keyword"})

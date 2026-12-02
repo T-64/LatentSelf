@@ -75,9 +75,10 @@ def expand(con, llm, query):
 
 
 class VectorIndex:
-    def __init__(self, con, backend, kinds):
+    def __init__(self, con, backend, kinds, route="semantic"):
         self.con = con
         self.backend = backend
+        self.route = route
         slots = ",".join("?" for _ in kinds)
         rows = con.execute(f"""SELECT e.vec,e.dim,COALESCE(a.turn_id,e.item_id) AS tid
             FROM embedding e LEFT JOIN attachment a ON e.item_kind='attachment' AND a.id=e.item_id
@@ -123,17 +124,83 @@ class VectorIndex:
         return kept,len(best)-len(kept)
 
 
+DEFAULT_POLICY = {
+    # Calibrated on the 2026-12 P1 frame (docs/P1-MODEL-EVAL.md). Cosine thresholds do not depend on corpus size.
+    "text_model": TEXT, "text_threshold": 0.20, "image_threshold": 0.45,
+    "text_floor": 300, "image_floor": 100, "rrf_k": 60,
+}
+
+
 def read_policy(con):
     row = con.execute("SELECT v FROM meta WHERE k='search_policy'").fetchone()
     return json.loads(row[0]) if row else {}
 
 
+def effective_policy(con):
+    """Stored calibration over the documented defaults (dual: text model for turns, VL for images)."""
+    return {**DEFAULT_POLICY,**read_policy(con)}
+
+
 def configured_indexes(con, policy, *, visual=None, text=None):
+    """Named vector routes. The dual policy keeps text turns and images in separate rank lists."""
     visual = visual or Embedder(VL)
-    if policy.get("text_model") == TEXT:
+    if {**DEFAULT_POLICY,**policy}.get("text_model") == TEXT:
         text = text or Embedder(TEXT)
-        return [VectorIndex(con,text,("turn",)), VectorIndex(con,visual,("attachment",))]
-    return [VectorIndex(con,visual,("turn","attachment"))]
+        return [VectorIndex(con,text,("turn",),route="text"), VectorIndex(con,visual,("attachment",),route="image")]
+    return [VectorIndex(con,visual,("turn",),route="text"), VectorIndex(con,visual,("attachment",),route="image")]
+
+
+def route_depth(policy, route):
+    return policy.get(f"{route}_threshold"), policy.get(f"{route}_floor",300)
+
+
+def keyword_routes(con, query, terms, eligible):
+    """Four keyword lists: the original words or expansion terms, in prompts/attachments or anywhere incl. answers."""
+    routes = {}
+    expansions = [t for t in terms if t != query]
+    for name,answers in (("prompt",False),("any",True)):
+        routes["orig_"+name] = {t:1.0 for t in matching_turns(con,query,answers) if t in eligible}
+        counts = defaultdict(float)
+        for term in expansions:
+            for tid in matching_turns(con,term,answers):
+                if tid in eligible:
+                    counts[tid] += 1
+        routes["exp_"+name] = dict(counts)
+    return routes
+
+
+def fuse(routes, memberships, *, k=60, weights=None):
+    """Reciprocal rank fusion at conversation level. Raw scores never mix across routes or models.
+
+    routes: {name: {turn_id: score}}; a conversation's rank in a route comes from its best turn,
+    and tied scores share the same (competition) rank.
+    """
+    weights = weights or {}
+    by_turn = defaultdict(set)
+    for cid,tid in memberships:
+        by_turn[tid].add(cid)
+    fused, groups = defaultdict(float), defaultdict(dict)
+    for name,scores in routes.items():
+        kind = "semantic" if name in ("text","image","semantic") else "keyword"
+        best = {}
+        for tid,score in scores.items():
+            for cid in by_turn.get(tid,()):
+                best[cid] = max(score,best.get(cid,float("-inf")))
+                previous = groups[cid].get(tid,(0.0,set()))
+                groups[cid][tid] = (previous[0]+1.0,previous[1]|{kind})
+        ordered = sorted(best.values(),reverse=True)
+        first = {}
+        for i,v in enumerate(ordered,1):
+            first.setdefault(v,i)
+        for cid,v in best.items():
+            fused[cid] += weights.get(name,1.0)/(k+first[v])
+    ranked = sorted(((v,cid) for cid,v in fused.items()),key=lambda x:(-x[0],x[1]))
+    return ranked,dict(groups)
+
+
+def rank_conversations(keywords,vector,memberships):
+    """Legacy two-route entry point kept for frozen-frame replays; uses the same fusion."""
+    return fuse({"keyword":dict(keywords),"semantic":dict(vector)},list(memberships))
 
 
 def _previews(con, cid, hits, terms, answers, stats):
@@ -257,11 +324,14 @@ def rank_conversations(keywords,vector,memberships):
 
 
 def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answers=False,terms=None,force_expand=False,
-           sort="time",llm=None,indexes=None,policy=None,reranker=None,top_k=300,cap=200):
+           sort=None,llm=None,indexes=None,policy=None,reranker=None,top_k=None,cap=None):
+    """Return every fused candidate conversation. `cap` only limits how many rows are shown (and counted as
+    omitted); strict mode judges all candidates. `answers` is kept for compatibility: answers are always a route."""
     llm = llm or LocalLLM()
-    policy = read_policy(con) if policy is None else policy
+    policy = {**DEFAULT_POLICY,**(read_policy(con) if policy is None else policy)}
+    sort = sort or ("time" if mode=="strict" else "score")
     notices = []
-    stats = dict(vector_turns_omitted=0,conversations_omitted=0,judge_prompt_chars_omitted=0)
+    stats = dict(candidates=0,vector_turns_omitted=0,conversations_omitted=0,judge_prompt_chars_omitted=0)
     where = ["ts!=''"] if since or until else []
     params = []
     for op,bound in ((">=",since),("<=",until)):
@@ -278,17 +348,22 @@ def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answe
         terms = cached(con,key)
         if terms is None and mode == "fast" and not force_expand:
             terms = []
+    routes = {}
     with ThreadPoolExecutor(max_workers=1) as worker:
         # Only the model request runs on the worker. SQLite stays on its opening thread.
         pending = worker.submit(request_terms,llm,query) if terms is None else None
         indexes = configured_indexes(con,policy) if indexes is None else indexes
-        vector = {}
         for idx in indexes:
+            route = getattr(idx,"route","semantic")
+            threshold,floor = route_depth(policy,route)
+            if top_k is not None:
+                floor = top_k
             try:
-                values,dropped = idx.recall(query,eligible,policy.get("threshold"),top_k)
+                values,dropped = idx.recall(query,eligible,threshold,floor)
                 stats["vector_turns_omitted"] += dropped
-                for tid,s in values.items():
-                    vector[tid] = max(vector.get(tid,-1.0),s)
+                merged = routes.setdefault(route,{})
+                for tid,v in values.items():
+                    merged[tid] = max(merged.get(tid,-1.0),v)
             except OSError:
                 notices.append("向量服务不可用：" + idx.backend.model)
         if pending is not None:
@@ -299,29 +374,35 @@ def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answe
                 terms = []
                 notices.insert(0,"查询扩展服务不可用，使用原词。")
     terms = list(dict.fromkeys(t for t in (query,*terms) if t))
-    keywords = defaultdict(int)
-    for term in terms:
-        for tid in matching_turns(con,term,answers):
-            if tid in eligible:
-                keywords[tid] += 1
-    if not vector:
+    routes.update(keyword_routes(con,query,terms,eligible))
+    if not any(routes.get(r) for r in ("text","image","semantic")):
         notices.insert(0,"仅关键词检索：当前查询没有可用的向量命中。")
-    elif "threshold" not in policy:
-        notices.append(f"阈值待标定，本次向量召回只取前 {top_k} 轮。")
-    ranked,groups = rank_conversations(keywords,vector,con.execute("SELECT conv_id,turn_id FROM turn_conv"))
-    stats["conversations_omitted"] = max(0,len(ranked)-cap)
-    rows, evidence = [], {}
-    for score,cid in ranked[:cap]:
-        row,evidence[cid] = _previews(con,cid,groups[cid],terms,answers,stats)
-        rows.append({**row,"score":score})
+    memberships = con.execute("SELECT conv_id,turn_id FROM turn_conv").fetchall()
+    ranked,groups = fuse({k:v for k,v in routes.items() if v},memberships,k=policy.get("rrf_k",60))
+    stats["candidates"] = len(ranked)
+    shown = ranked if cap is None else ranked[:cap]
+    stats["conversations_omitted"] = len(ranked)-len(shown)
+    judged = ranked if mode == "strict" else shown
+    rows, evidence = {}, {}
+    for score,cid in judged:
+        row,evidence[cid] = _previews(con,cid,groups[cid],terms,True,stats)
+        rows[cid] = {**row,"score":score}
+    order = [cid for _,cid in judged]
     if mode == "strict" and rows:
         try:
             judgments = _judge(con,llm,query,evidence,policy,reranker or Reranker())
         except OSError:
             notices.insert(0,"严格判断服务不可用，以下为待判断的召回候选。")
             mode = "unjudged"
+            order = [cid for _,cid in shown]
         else:
-            rows = [{**r,"reason":judgments[r["conv_id"]]["reason"]} for r in rows if judgments[r["conv_id"]]["relevant"]]
+            order = [cid for cid in order if judgments[cid]["relevant"]]
+            for cid in order:
+                rows[cid]["reason"] = judgments[cid]["reason"]
+            if cap is not None:
+                stats["conversations_omitted"] = max(0,len(order)-cap)
+                order = order[:cap]
+    result = [rows[cid] for cid in order]
     if sort == "time":
-        rows.sort(key=lambda r:(r["first_ts"],r["conv_id"]))
-    return {"mode":mode,"notices":notices,"counts":stats,"results":rows}
+        result.sort(key=lambda r:(r["first_ts"],r["conv_id"]))
+    return {"mode":mode,"notices":notices,"counts":stats,"results":result}
