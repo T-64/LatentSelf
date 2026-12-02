@@ -324,9 +324,10 @@ def rank_conversations(keywords,vector,memberships):
 
 
 def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answers=False,terms=None,force_expand=False,
-           sort=None,llm=None,indexes=None,policy=None,reranker=None,top_k=None,cap=None):
+           sort=None,llm=None,indexes=None,policy=None,reranker=None,top_k=None,cap=None,evidence_only=False):
     """Return every fused candidate conversation. `cap` only limits how many rows are shown (and counted as
-    omitted); strict mode judges all candidates. `answers` is kept for compatibility: answers are always a route."""
+    omitted); strict mode judges all candidates. `answers` is kept for compatibility: answers are always a route.
+    evidence_only returns {conv_id: judge material} for every candidate in fused order (used by evaluation)."""
     llm = llm or LocalLLM()
     policy = {**DEFAULT_POLICY,**(read_policy(con) if policy is None else policy)}
     sort = sort or ("time" if mode=="strict" else "score")
@@ -380,6 +381,8 @@ def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answe
     memberships = con.execute("SELECT conv_id,turn_id FROM turn_conv").fetchall()
     ranked,groups = fuse({k:v for k,v in routes.items() if v},memberships,k=policy.get("rrf_k",60))
     stats["candidates"] = len(ranked)
+    if evidence_only:
+        return {cid:_previews(con,cid,groups[cid],terms,True,stats)[1] for _,cid in ranked}
     shown = ranked if cap is None else ranked[:cap]
     stats["conversations_omitted"] = len(ranked)-len(shown)
     judged = ranked if mode == "strict" else shown

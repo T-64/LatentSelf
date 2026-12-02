@@ -169,3 +169,69 @@ def fast_report(db, rows, *, top=50, bootstrap=1000):
             candidates_per_query=[len(full[r["q"]]) for r in rows],
             missed=len(candidate["missed"]))
     return out
+
+
+def strict_report(con, db, rows, *, llm, reranker, judge_all=False, progress=lambda s: None):
+    """Score every dual candidate with the reranker, calibrate the cascade on labeled items, then judge.
+
+    Thresholds are fitted on the same labels they are evaluated on, so the report says so; the
+    held-out check is per-query leave-one-out on the cascade bounds.
+    """
+    import time
+    from itertools import batched
+    from .calibration import MeasuredReranker, cascade_bounds
+    from .search import _judge
+    from .stratified_metrics import cells, estimate
+    data = cells(db, rows)
+    text = {r["q"] for r in rows if not r.get("photo")}
+    gold = {(q, cid): y for (q, _, _), (_, labels) in data.items() for cid, y in labels}
+    rr = MeasuredReranker(db, reranker)
+    stored = {m: _Stored(db, m) for m in (TEXT, VL)}
+    policy = CONFIGS["dual"]
+    material, scores, seconds = {}, {}, {}
+    for number, row in enumerate(rows, 1):
+        q = row["q"]
+        terms = cached(con, expansion_key(llm, q)) or []
+        indexes = [VectorIndex(con, stored[TEXT], ("turn",), route="text"),
+                   VectorIndex(con, stored[VL], ("attachment",), route="image")]
+        material[q] = search(con, q, mode="fast", images_only=bool(row.get("photo")), terms=terms, llm=llm,
+                             indexes=indexes, policy=policy, evidence_only=True)
+        frozen = [c for (c,) in db.execute("SELECT cid FROM prediction WHERE q=? AND config='dual' ORDER BY rank", (q,))]
+        if list(material[q]) != frozen:
+            raise ValueError("retrieval changed after freezing this frame; prepare a new review")
+        start = time.monotonic()
+        before = rr.serving_seconds
+        ids = list(material[q])
+        values = []
+        for chunk in batched(ids, 16):
+            values.extend(rr.score(q, [material[q][c] for c in chunk]))
+        scores[q] = dict(zip(ids, values))
+        seconds[q] = {"rerank": rr.serving_seconds - before}
+        progress(dict(query=number, candidates=len(ids), rerank_seconds=round(seconds[q]["rerank"], 1)))
+    observations = [(scores[q][c], y) for (q, c), y in gold.items() if q in text and c in scores[q]]
+    low, high = cascade_bounds(observations)
+    options = {"judge": "llm"} if judge_all else {"judge": "cascade", "rerank_low": low, "rerank_high": high}
+    predicted, decided_by_llm = {}, {}
+    for row in rows:
+        q = row["q"]
+        start = time.monotonic()
+        border = [c for c, v in scores[q].items() if low < v < high]
+        decided_by_llm[q] = len(border) if not judge_all else len(scores[q])
+
+        class _Replay:
+            model = reranker.model
+            def score(self, query, docs):
+                lookup = {material[q][c]: scores[q][c] for c in material[q]}
+                return [lookup[d] for d in docs]
+
+        verdicts = _judge(con, llm, q, material[q], options, _Replay(), use_cache=True)
+        predicted[q] = {c for c, v in verdicts.items() if v["relevant"]}
+        seconds[q]["judge"] = time.monotonic() - start
+    pick = lambda keep: {k: v for k, v in data.items() if keep(k)}
+    pooled = estimate(pick(lambda k: k[0] in text), predicted)
+    return dict(policy={**policy, **options}, recall=pooled["recall"], precision=pooled["precision"], ci95=pooled["ci95"],
+                meets_gate=bool(pooled["recall"] and pooled["precision"] and pooled["recall"] >= .95 and pooled["precision"] >= .90),
+                by_source={s: {k: v for k, v in estimate(pick(lambda k, s=s: k[0] in text and k[2] == s), predicted,
+                                                         bootstrap=0).items() if k in ("recall", "precision")}
+                           for s in ("gemini", "aistudio")},
+                llm_judged=decided_by_llm, seconds=seconds, thresholds_fitted_on_eval_labels=True)
