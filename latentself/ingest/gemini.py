@@ -9,9 +9,12 @@ import mimetypes
 import re
 import sqlite3
 from bisect import bisect_right
+from collections import defaultdict
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
+
+from .frames import is_frame_archive
 
 SOURCE = "gemini"
 DIALOGUE = ("prompt", "branch", "link_import", "live")
@@ -87,9 +90,13 @@ def html_to_text(html: str) -> str:
 class AttachmentResolver:
     """Takeout stores files flat; names sometimes lose their extension or gain (n) on collision."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, referenced=()):
         self.folder = folder
-        self.names = set(p.name for p in folder.iterdir()) if folder.exists() else set()
+        self.names = {p.name for p in folder.iterdir() if p.is_file()} if folder.exists() else set()
+        self.by_stem = defaultdict(list)
+        for name in self.names:
+            self.by_stem[Path(name).stem].append(name)
+        self.referenced = set(referenced)
         self.used_dups = set()
 
     def resolve(self, stored: str):
@@ -107,6 +114,15 @@ class AttachmentResolver:
                 self.used_dups.add(cand)
                 return self.folder / cand, "dup_suffix"
             n += 1
+        candidates = self.by_stem.get(base, ())
+        if len(candidates)==1 and candidates[0] not in self.referenced:
+            candidate = Path(candidates[0])
+            if candidate.suffix.casefold()==suffix.casefold():
+                return self.folder / candidate, "extension_case"
+            image_types = {".png",".jpg",".jpeg",".heic",".heif",".webp"}
+            if (re.search(r"-[0-9a-fA-F]{16}$",base) and suffix.lower() in image_types
+                    and candidate.suffix.lower() in image_types):
+                return self.folder / candidate, "image_extension"
         return None, "missing"
 
 
@@ -126,7 +142,9 @@ def load(snapshot: Path):
 
 def ingest(con: sqlite3.Connection, snapshot: Path) -> dict:
     entries = load(snapshot)
-    resolver = AttachmentResolver(snapshot / "attachments")
+    referenced = {name for entry in entries for name in (entry.get("attachedFiles") or [])}
+    referenced.update(entry["imageFile"] for entry in entries if entry.get("imageFile"))
+    resolver = AttachmentResolver(snapshot / "attachments", referenced)
     snap = snapshot.name
     stats = {"entries": len(entries)}
 
@@ -148,8 +166,13 @@ def ingest(con: sqlite3.Connection, snapshot: Path) -> dict:
         orig = _orig_names(e)
         for pos, name in enumerate(stored):
             path, match = resolver.resolve(name)
-            mime = mimetypes.guess_type(name)[0]
-            atts.append((f"{tid}:{pos}", tid, pos, orig.get(name), name, str(path) if path else None, match, mime))
+            mime = mimetypes.guess_type(path.name if match=="image_extension" else name)[0]
+            origin = "user"
+            if name.startswith("watermarked_img_"):
+                origin = "generated"
+            elif name.lower().endswith(".zip") and is_frame_archive(path, fallback=kind=="live"):
+                origin = "live_frame"
+            atts.append((f"{tid}:{pos}", tid, pos, orig.get(name), name, str(path) if path else None, match, mime, origin))
         if kind == "canvas":
             subs = e.get("subtitles") or []
             content = subs[0]["name"] if subs else None
@@ -157,21 +180,22 @@ def ingest(con: sqlite3.Connection, snapshot: Path) -> dict:
         elif kind in ("feedback", "draft_select"):
             signals.append((tid, kind, prompt or None))
 
-    con.execute("BEGIN")
-    con.executemany("INSERT OR REPLACE INTO turn VALUES (?,?,?,?,?,?)", rows)
-    ids = [(r[0],) for r in rows]
-    for table in ("turn_conv", "answer", "attachment", "canvas", "signal"):
-        con.executemany(f"DELETE FROM {table} WHERE turn_id = ?", ids)
-    con.executemany("INSERT OR IGNORE INTO turn_conv VALUES (?,?,?)", convs)
-    con.executemany("INSERT INTO answer VALUES (?,?,?,?)", answers)
-    con.executemany("INSERT INTO attachment (id, turn_id, pos, orig_name, stored_name, path, match, mime) VALUES (?,?,?,?,?,?,?,?)", atts)
-    con.executemany("INSERT INTO canvas VALUES (?,?,?)", canvases)
-    con.executemany("INSERT INTO signal (turn_id, kind, value) VALUES (?,?,?)", signals)
-    _link_by_time(con)
-    _rebuild_conversations(con)
-    _rebuild_fts(con)
-    con.execute("INSERT OR REPLACE INTO meta VALUES ('gemini_snapshot', ?)", (snap,))
-    con.commit()
+    with con:
+        con.executemany("""INSERT INTO turn (id,source,kind,ts,prompt,snapshot) VALUES (?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot, kind=excluded.kind,
+            ts=excluded.ts, prompt=excluded.prompt""", rows)
+        ids = [(r[0],) for r in rows]
+        for table in ("turn_conv", "answer", "canvas", "signal"):
+            con.executemany(f"DELETE FROM {table} WHERE turn_id = ?", ids)
+        con.executemany("INSERT OR IGNORE INTO turn_conv VALUES (?,?,?)", convs)
+        con.executemany("INSERT INTO answer VALUES (?,?,?,?)", answers)
+        _merge_attachments(con, ids, atts)
+        con.executemany("INSERT INTO canvas VALUES (?,?,?)", canvases)
+        con.executemany("INSERT INTO signal (turn_id, kind, value) VALUES (?,?,?)", signals)
+        _link_by_time(con)
+        _rebuild_conversations(con)
+        _rebuild_fts(con)
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('gemini_snapshot', ?)", (snap,))
 
     stats.update({
         "turns": len(rows),
@@ -183,6 +207,26 @@ def ingest(con: sqlite3.Connection, snapshot: Path) -> dict:
         "signals_linked": con.execute("SELECT COUNT(*) FROM signal WHERE target_id IS NOT NULL").fetchone()[0],
     })
     return stats
+
+
+def _merge_attachments(con, turn_ids, attachments):
+    # Positions identify attachments within a turn. A new file at the same
+    # position must not inherit the previous file's caption or image vector.
+    con.execute("CREATE TEMP TABLE incoming_file (id TEXT PRIMARY KEY, stored_name TEXT)")
+    con.executemany("INSERT OR IGNORE INTO incoming_file VALUES (?,?)", ((a[0], a[4]) for a in attachments))
+    con.executemany("""DELETE FROM attachment WHERE turn_id=? AND NOT EXISTS (
+        SELECT 1 FROM incoming_file i WHERE i.id=attachment.id AND i.stored_name=attachment.stored_name
+    )""", turn_ids)
+    con.execute("""DELETE FROM embedding WHERE item_kind='attachment'
+        AND NOT EXISTS (SELECT 1 FROM attachment WHERE id=embedding.item_id)""")
+    con.execute("""DELETE FROM embedding WHERE item_kind IN ('turn','turn_self')
+        AND NOT EXISTS (SELECT 1 FROM turn WHERE id=embedding.item_id)""")
+    con.executemany("""INSERT INTO attachment
+        (id,turn_id,pos,orig_name,stored_name,path,match,mime,origin) VALUES (?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET orig_name=excluded.orig_name, path=excluded.path,
+        match=excluded.match, mime=excluded.mime,
+        origin=CASE WHEN attachment.origin='live_frame' THEN attachment.origin ELSE excluded.origin END""", attachments)
+    con.execute("DROP TABLE incoming_file")
 
 
 def _link_by_time(con):
@@ -204,22 +248,34 @@ def _link_by_time(con):
         target = nearest_before(r["ts"])
         if target:
             con.execute("INSERT OR IGNORE INTO turn_conv SELECT ?, conv_id, 1 FROM turn_conv WHERE turn_id=?", (r["id"], target))
-    for r in con.execute("SELECT s.turn_id, t.ts FROM signal s JOIN turn t ON t.id=s.turn_id").fetchall():
+    for r in con.execute("SELECT s.turn_id, t.ts FROM signal s JOIN turn t ON t.id=s.turn_id WHERE t.source=?",(SOURCE,)).fetchall():
         con.execute("UPDATE signal SET target_id=? WHERE turn_id=?", (nearest_before(r["ts"]), r["turn_id"]))
 
 
 def _rebuild_conversations(con):
-    con.execute("DELETE FROM conversation WHERE source=?", (SOURCE,))
+    con.execute("""DELETE FROM conversation WHERE source=? AND NOT EXISTS (
+        SELECT 1 FROM turn_conv WHERE conv_id=conversation.id)""", (SOURCE,))
     con.execute("""
         INSERT INTO conversation (id, source, first_ts, last_ts, n_turns)
         SELECT tc.conv_id, ?, MIN(t.ts), MAX(t.ts), SUM(t.kind IN ('prompt','branch','link_import','live'))
         FROM turn_conv tc JOIN turn t ON t.id = tc.turn_id
         WHERE t.source = ?
-        GROUP BY tc.conv_id""", (SOURCE, SOURCE))
+        GROUP BY tc.conv_id
+        ON CONFLICT(id) DO UPDATE SET first_ts=excluded.first_ts, last_ts=excluded.last_ts,
+        n_turns=excluded.n_turns""", (SOURCE, SOURCE))
 
 
-def _rebuild_fts(con):
-    con.execute("DELETE FROM fts_turn")
+def _rebuild_fts(con, turn_id=None):
+    params = () if turn_id is None else (turn_id,)
+    con.execute("DELETE FROM fts_turn" + (" WHERE turn_id=?" if params else ""), params)
+    insert_fts(con, params if params else None)
+
+
+def insert_fts(con, turn_ids=None):
+    """Index fresh turns. Pass a bounded batch of IDs when adding a new source."""
+    if turn_ids is not None and not turn_ids:
+        return
+    select_ids = "" if turn_ids is None else " AND t.id IN (" + ",".join("?" for _ in turn_ids) + ")"
     con.execute("""
         INSERT INTO fts_turn (turn_id, prompt, answer, extra)
         SELECT t.id, t.prompt,
@@ -228,4 +284,5 @@ def _rebuild_fts(con):
                          FROM attachment x WHERE x.turn_id=t.id), '')
                || COALESCE((SELECT ' ' || c.title || ' ' || c.content FROM canvas c WHERE c.turn_id=t.id), '')
         FROM turn t
-        WHERE t.kind IN ('prompt','branch','link_import','live','canvas')""")
+        WHERE t.kind IN ('prompt','branch','link_import','live','canvas')"""
+        + select_ids, turn_ids or ())

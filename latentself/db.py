@@ -2,6 +2,8 @@
 import sqlite3
 from pathlib import Path
 
+from .ingest.frames import is_frame_archive
+
 SCHEMA = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -79,9 +81,123 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_turn USING fts5(
 """
 
 
+def _backfill_frame_origins(con):
+    key = "frame_archive_origins_v1"
+    if con.execute("SELECT 1 FROM meta WHERE k=?",(key,)).fetchone():
+        return
+    archives = con.execute("""SELECT id,path,origin FROM attachment WHERE origin IN ('user','live_frame')
+                              AND path IS NOT NULL AND lower(stored_name) LIKE '%.zip'""").fetchall()
+    for aid,path,previous in archives:
+        origin = "live_frame" if is_frame_archive(path, fallback=previous=="live_frame") else "user"
+        if origin != previous:
+            con.execute("UPDATE attachment SET origin=? WHERE id=?",(origin,aid))
+    con.execute("INSERT INTO meta VALUES (?, '1')",(key,))
+
+
+def _create_review_tables(con):
+    statements = (
+        """CREATE TABLE conv_summary (
+            conv_id TEXT PRIMARY KEY REFERENCES conversation(id) ON DELETE CASCADE,
+            summary TEXT NOT NULL,kinds TEXT NOT NULL,model TEXT NOT NULL,
+            input_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,title TEXT)""",
+        """CREATE TABLE digest (
+            period TEXT PRIMARY KEY,level TEXT NOT NULL,body_md TEXT NOT NULL,model TEXT NOT NULL,
+            input_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+        """CREATE TABLE fact (
+            id TEXT PRIMARY KEY,text TEXT NOT NULL,kind TEXT NOT NULL,date_from TEXT,date_to TEXT,
+            confidence INTEGER NOT NULL CHECK(confidence BETWEEN 1 AND 3),status TEXT NOT NULL,
+            superseded_by TEXT REFERENCES fact(id),verified INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+        """CREATE TABLE fact_evidence (
+            fact_id TEXT NOT NULL REFERENCES fact(id) ON DELETE CASCADE,
+            turn_id TEXT NOT NULL REFERENCES turn(id) ON DELETE CASCADE,quote TEXT NOT NULL,
+            PRIMARY KEY(fact_id,turn_id))""",
+        """CREATE TABLE fact_source (
+            conv_id TEXT PRIMARY KEY REFERENCES conversation(id) ON DELETE CASCADE,
+            input_hash TEXT NOT NULL,model TEXT NOT NULL,candidates TEXT NOT NULL,merged_hash TEXT)""",
+    )
+    for statement in statements:
+        con.execute(statement)
+    con.execute("PRAGMA user_version = 3")
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        from .units import create_tables
+        from .catalog import create_tables as create_catalog
+        if version in (2,3,4,5):
+            _backfill_frame_origins(con)
+            if version==2:
+                _create_review_tables(con)
+            if version<4:
+                create_tables(con)
+            if version<5:
+                create_catalog(con)
+            return
+        if version != 0:
+            raise ValueError(f"unsupported database version {version}")
+        for column in ("origin", "enrich_model", "enrich_at", "enrich_error", "tags", "content_kind"):
+            con.execute(f"ALTER TABLE attachment ADD COLUMN {column} TEXT")
+        con.execute("""
+            UPDATE attachment SET origin = CASE
+                WHEN stored_name GLOB 'watermarked_img_*' THEN 'generated'
+                WHEN lower(stored_name) LIKE '%.zip' AND EXISTS (
+                    SELECT 1 FROM turn WHERE id=attachment.turn_id AND kind='live'
+                ) THEN 'live_frame' ELSE 'user' END
+        """)
+        con.execute("""
+            CREATE TABLE embedding (
+                item_kind TEXT NOT NULL, item_id TEXT NOT NULL, model TEXT NOT NULL,
+                dim INTEGER NOT NULL, input_hash TEXT NOT NULL, vec BLOB NOT NULL,
+                PRIMARY KEY (item_kind, item_id, model)
+            )
+        """)
+        con.execute("""
+            CREATE TABLE search_cache (
+                key TEXT PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL, created_at TEXT NOT NULL
+            )
+        """)
+        _backfill_frame_origins(con)
+        _create_review_tables(con)
+        create_tables(con)
+        create_catalog(con)
+
+
+def _summary_title(con):
+    """Generated titles live with their summary; conversation.title keeps the source title when there is one."""
+    if any(r[1]=="title" for r in con.execute("PRAGMA table_info(conv_summary)")):
+        return
+    with con:
+        con.execute("ALTER TABLE conv_summary ADD COLUMN title TEXT")
+        # Before this column existed, titles always overwrote conversation.title with the generated one.
+        con.execute("UPDATE conv_summary SET title=(SELECT title FROM conversation WHERE id=conv_summary.conv_id)")
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
-    con.executescript(SCHEMA)
+    try:
+        con.executescript(SCHEMA)
+        _migrate(con)
+        con.execute("""CREATE TABLE IF NOT EXISTS fact_alias (
+            id TEXT PRIMARY KEY,fact_id TEXT NOT NULL REFERENCES fact(id) ON DELETE CASCADE)""")
+        _summary_title(con)
+    except Exception:
+        con.close()
+        raise
     return con
+
+
+def connect_core(path: Path) -> sqlite3.Connection:
+    """Core ingest, search and browsing need only the shared v2 tables."""
+    if path.is_file():
+        con = sqlite3.connect(path)
+        con.row_factory = sqlite3.Row
+        if con.execute("PRAGMA user_version").fetchone()[0] in (2, 3, 4, 5):
+            con.execute("PRAGMA foreign_keys=ON")
+            return con
+        con.close()
+    return connect(path)
