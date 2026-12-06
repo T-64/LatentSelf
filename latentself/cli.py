@@ -272,7 +272,8 @@ def cmd_facts(a):
     from .search import effective_policy as read_policy
     con = _con()
     if a.action=="extract":
-        result = extract(con,LocalLLM(),a.limit)
+        from .backends.llm import CodexLLM
+        result = extract(con,CodexLLM() if a.codex else LocalLLM(),a.limit,workers=a.workers)
     elif a.action=="merge":
         backend = Embedder(read_policy(con).get("text_model",VL))
         result = merge(con,LocalLLM(),backend,a.vectors_only)
@@ -476,7 +477,10 @@ def main(argv=None):
     s.set_defaults(f=cmd_digest)
     s = sub.add_parser("facts",help="extract, reconcile and verify personal facts")
     steps = s.add_subparsers(dest="action",required=True)
-    steps.add_parser("extract").add_argument("--limit",type=int)
+    ex = steps.add_parser("extract")
+    ex.add_argument("--limit",type=int)
+    ex.add_argument("--workers",type=int,default=1,help="concurrent model requests")
+    ex.add_argument("--codex",action="store_true",help="send conversations to OpenAI through codex exec instead of the local server")
     steps.add_parser("merge").add_argument("--vectors-only",action="store_true")
     steps.add_parser("verify")
     steps.add_parser("export")

@@ -33,3 +33,33 @@ class FactExtractTest(unittest.TestCase):
             stored = json.loads(db.execute("SELECT candidates FROM fact_source").fetchone()[0])[0]
             self.assertEqual((stored["date_from"],stored["evidence"]),("2024-02-03",{"t":"看 书"}))
             self.assertEqual(extract(db,llm)["skipped"],1)
+
+    def test_concurrent_workers_store_every_result_and_stop_on_outage(self):
+        from threading import Lock
+        from latentself.backends import InferenceUnavailable
+
+        class Flaky:
+            model = "fake"
+            def __init__(self, down_after=None):
+                self.calls, self.lock, self.down_after = 0, Lock(), down_after
+            def chat(self, messages, **_):
+                with self.lock:
+                    self.calls += 1
+                    if self.down_after is not None and self.calls > self.down_after:
+                        raise InferenceUnavailable("quota")
+                item = json.loads(messages[-1]["content"])[0]
+                return {"facts":[dict(text="用户在看书。",kind="event",date_from=None,date_to=None,confidence=3,
+                                      evidence=[dict(turn_id=item["turn_id"],quote="看书")])]}
+
+        with TemporaryDirectory() as tmp:
+            db = connect(Path(tmp)/"db")
+            self.addCleanup(db.close)
+            for i in range(12):
+                db.execute("INSERT INTO turn (id,source,kind,ts,prompt,snapshot) VALUES (?,'fixture','prompt','2024-02-03','看书','s')",(f"t{i}",))
+                db.execute("INSERT INTO conversation(id,source,first_ts) VALUES (?,'fixture','2024-02-03')",(f"c{i}",))
+                db.execute("INSERT INTO turn_conv VALUES (?,?,0)",(f"t{i}",f"c{i}"))
+            down = extract(db,Flaky(down_after=3),workers=1,emit=lambda _:None)
+            self.assertEqual((down["success"],down["interrupted"]),(3,"quota"))
+            result = extract(db,Flaky(),workers=4,emit=lambda _:None)
+            self.assertEqual((result["success"],result["skipped"],result["candidates"],result["requests"]),(9,3,9,9))
+            self.assertEqual(db.execute("SELECT count(*) FROM fact_source").fetchone()[0],12)

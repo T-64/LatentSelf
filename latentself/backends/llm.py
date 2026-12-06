@@ -33,3 +33,50 @@ class LocalLLM:
             raise OutputLimitExceeded(f"incomplete model response: output or context limit reached (max_tokens={max_tokens})")
         result = choice["message"]["content"]
         return json.loads(result) if json_schema else result
+
+
+CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+
+
+class CodexLLM:
+    """A chat backend that runs `codex exec` once per request.
+
+    The conversation material goes through stdin; Codex runs read-only in an empty folder, so the
+    only output is the structured last message. Opt in with LATENTSELF_LLM=codex.
+    """
+
+    def __init__(self, model=None, effort=None):
+        self.model = model or os.environ.get("LATENTSELF_CODEX_MODEL", "gpt-6.2-sol")
+        self.effort = effort or os.environ.get("LATENTSELF_CODEX_EFFORT", "medium")
+        self.binary = os.environ.get("LATENTSELF_CODEX", CODEX)
+
+    def chat(self, messages, images=(), json_schema=None, max_tokens=None):
+        import json
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        from . import InferenceUnavailable
+        if images:
+            raise ValueError("the Codex backend does not take images")
+        system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        data = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+        prompt = (system + "\n\n不要运行命令或读取文件，只根据 <stdin> 中的材料直接回答。"
+                  + ("按给定 JSON schema 输出。" if json_schema else ""))
+        with tempfile.TemporaryDirectory(prefix="lself-codex-") as tmp:
+            out = Path(tmp) / "out.txt"
+            cmd = [self.binary, "exec", "-m", self.model, "-c", f"model_reasoning_effort={json.dumps(self.effort)}",
+                   "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "-C", tmp, "-o", str(out)]
+            if json_schema:
+                (Path(tmp) / "schema.json").write_text(json.dumps(json_schema))
+                cmd += ["--output-schema", str(Path(tmp) / "schema.json")]
+            try:
+                run = subprocess.run(cmd + [prompt], input=data, capture_output=True, text=True, timeout=900)
+            except subprocess.TimeoutExpired as exc:
+                raise OSError("codex exec timed out") from exc
+            if run.returncode or not out.exists():
+                tail = (run.stderr or run.stdout)[-400:]
+                if any(s in tail.lower() for s in ("rate limit", "usage limit", "quota", "401", "unauthorized")):
+                    raise InferenceUnavailable(f"codex unavailable: {tail}")
+                raise OSError(f"codex exec failed ({run.returncode}): {tail}")
+            result = out.read_text()
+        return json.loads(result) if json_schema else result
