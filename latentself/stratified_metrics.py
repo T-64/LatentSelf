@@ -140,6 +140,11 @@ def report(con,db,rows,*,score_only=False,persist=False,llm=None,reranker=None):
     from itertools import batched
     import time
     from .calibration import MeasuredReranker
+    if persist:
+        # This v1 report ranks with the pre-RRF scorer, caps candidates at 200 and writes a "threshold" key
+        # that search ignores; persisting it would replace the accepted dual policy with an incompatible one.
+        raise ValueError("--calibrate is not supported on v1 review frames; "
+                         "the search policy comes from the v2 strict report (docs/P1-MODEL-EVAL.md)")
     data = cells(db,rows)
     missing = [str(i) for i,row in enumerate(rows,1) if row.get("photo") and not
                db.execute("SELECT 1 FROM target WHERE q=?",(row["q"],)).fetchone()]
@@ -190,9 +195,6 @@ def report(con,db,rows,*,score_only=False,persist=False,llm=None,reranker=None):
         return r["meets_text_gate"],r["precision"] or 0,r["recall"] or 0,-sum(reports[name]["judgment_seconds"])
     winning=max(("llm","cascade"),key=rank_strategy)
     policy.update(strategies[winning])
-    if persist:
-        with con:
-            con.execute("INSERT INTO meta VALUES('search_policy',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",(json.dumps(policy),))
     for comparison in comparisons.values():
         outputs = predictions(db,rows,comparison["config"])
         comparison["metrics"] = breakdown(data,rows,outputs,"fast")

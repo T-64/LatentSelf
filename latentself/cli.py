@@ -257,7 +257,10 @@ def cmd_titles(a):
 def cmd_digest(a):
     from .backends.llm import LocalLLM
     from .digests import digests
-    print(json.dumps(digests(_con(),LocalLLM(),config.OUT,a.level,a.period),ensure_ascii=False))
+    result = digests(_con(),LocalLLM(),config.OUT,a.level,a.period)
+    print(json.dumps(result,ensure_ascii=False))
+    if result["failed"] or result.get("interrupted"):
+        sys.exit(1)
 
 
 def cmd_facts(a):

@@ -13,12 +13,16 @@ from .gemini import insert_fts
 
 
 def groups(messages):
-    """A submitted prompt can have several consecutive text and attachment chunks."""
+    """A submitted prompt can have several consecutive text and attachment chunks.
+
+    Model chunks before the first user chunk (a template's opening reply) join the first prompt's block.
+    """
     block = []
     for msg in messages:
         if msg["role"] not in ("user", "model"):
             raise ValueError("unsupported AI Studio speaker")
-        if block and msg["role"] == "user" and block[-1]["role"] == "model":
+        if (block and msg["role"] == "user" and block[-1]["role"] == "model"
+                and any(m["role"] == "user" for m in block)):
             yield block
             block = []
         block.append(msg)
@@ -122,6 +126,10 @@ def ingest(con, folder):
                 counts["skipped" if old[0] == raw_hash else "revised_pending"] += 1
                 continue
             blocks = list(groups(row["messages"]))
+            if not any(m["role"] == "user" for m in row["messages"]):
+                # Nothing the owner wrote; importing it would attribute model text to the user.
+                counts["no_user_messages"] += 1
+                continue
             times = [event_time(m["time"]) for m in row["messages"] if m.get("time")]
             con.execute("""INSERT INTO conversation(id,source,first_ts,last_ts,n_turns,title)
                 VALUES(?,'aistudio',?,?,?,?)""",

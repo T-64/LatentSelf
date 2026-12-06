@@ -99,7 +99,7 @@ def _create_review_tables(con):
         """CREATE TABLE conv_summary (
             conv_id TEXT PRIMARY KEY REFERENCES conversation(id) ON DELETE CASCADE,
             summary TEXT NOT NULL,kinds TEXT NOT NULL,model TEXT NOT NULL,
-            input_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+            input_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,title TEXT)""",
         """CREATE TABLE digest (
             period TEXT PRIMARY KEY,level TEXT NOT NULL,body_md TEXT NOT NULL,model TEXT NOT NULL,
             input_hash TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
@@ -165,6 +165,16 @@ def _migrate(con: sqlite3.Connection) -> None:
         create_catalog(con)
 
 
+def _summary_title(con):
+    """Generated titles live with their summary; conversation.title keeps the source title when there is one."""
+    if any(r[1]=="title" for r in con.execute("PRAGMA table_info(conv_summary)")):
+        return
+    with con:
+        con.execute("ALTER TABLE conv_summary ADD COLUMN title TEXT")
+        # Before this column existed, titles always overwrote conversation.title with the generated one.
+        con.execute("UPDATE conv_summary SET title=(SELECT title FROM conversation WHERE id=conv_summary.conv_id)")
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
@@ -174,6 +184,7 @@ def connect(path: Path) -> sqlite3.Connection:
         _migrate(con)
         con.execute("""CREATE TABLE IF NOT EXISTS fact_alias (
             id TEXT PRIMARY KEY,fact_id TEXT NOT NULL REFERENCES fact(id) ON DELETE CASCADE)""")
+        _summary_title(con)
     except Exception:
         con.close()
         raise

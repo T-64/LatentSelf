@@ -198,15 +198,12 @@ def fuse(routes, memberships, *, k=60, weights=None):
     return ranked,dict(groups)
 
 
-def rank_conversations(keywords,vector,memberships):
-    """Legacy two-route entry point kept for frozen-frame replays; uses the same fusion."""
-    return fuse({"keyword":dict(keywords),"semantic":dict(vector)},list(memberships))
-
-
 def _previews(con, cid, hits, terms, answers, stats):
     meta = con.execute("SELECT first_ts,last_ts,n_turns FROM conversation WHERE id=?", (cid,)).fetchone()
     first = con.execute(f"""SELECT prompt FROM turn t JOIN turn_conv tc ON tc.turn_id=t.id
-        WHERE tc.conv_id=? AND t.kind IN ('prompt','branch','link_import','live','canvas') ORDER BY {turn_order(con,cid)} LIMIT 1""",(cid,)).fetchone()[0]
+        WHERE tc.conv_id=? AND t.kind IN ('prompt','branch','link_import','live','canvas') ORDER BY {turn_order(con,cid)} LIMIT 1""",(cid,)).fetchone()
+    # A conversation reached only through time-linked turns has no dialogue prompt to show.
+    first = first[0] if first else ""
     ordered = sorted(hits.items(),key=lambda item:(-item[1][0],item[0]))
     evidence, snippets = [], []
     paths = []
@@ -263,8 +260,10 @@ def _judge_batch(llm, query, batch):
 
 def _judge(con,llm,query,items,policy,reranker,use_cache=True):
     verdicts, pending = {}, []
+    # Only the judging options decide a verdict; retrieval settings must not invalidate the cache.
+    options = {k:policy[k] for k in ("judge","rerank_low","rerank_high") if k in policy}
     for cid,material in items.items():
-        key = _key("judge-v1",llm.model,policy,query,cid,material)
+        key = _key("judge-v1",llm.model,options,query,cid,material)
         value = cached(con,key) if use_cache else None
         if value is None:
             pending.append((cid,material,key))
@@ -310,6 +309,8 @@ def _judge(con,llm,query,items,policy,reranker,use_cache=True):
 
 
 def rank_conversations(keywords,vector,memberships):
+    """Pre-RRF scoring (normalized keyword count vs rescaled cosine). Only the v1 evaluation frames use it,
+    because their frozen candidate lists were built with it; production search ranks with fuse()."""
     max_kw = max(keywords.values(),default=1)
     groups = defaultdict(dict)
     ids = keywords.keys() | vector.keys()

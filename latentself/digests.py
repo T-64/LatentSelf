@@ -4,6 +4,7 @@ from datetime import date
 import re
 
 from .embed import DIALOGUE
+from .backends import InferenceUnavailable
 from .backends.llm import OutputLimitExceeded
 from .evidence import CITATION,cited_lines,content_hash,references
 from .exports import export_markdown
@@ -95,29 +96,47 @@ def digests(con,llm,out,level=None,period=None,budget=12000):
     through = LEVELS.index(level or "year")
     inputs = {name:defaultdict(list) for name in LEVELS}
     months = con.execute(f"""SELECT substr(t.ts,1,7) AS month,min(substr(t.ts,1,10)),max(substr(t.ts,1,10)),
-        tc.conv_id,count(*),c.title,s.summary FROM turn t JOIN turn_conv tc ON tc.turn_id=t.id
+        tc.conv_id,count(*),coalesce(nullif(s.title,''),c.title),s.summary FROM turn t JOIN turn_conv tc ON tc.turn_id=t.id
         JOIN conversation c ON c.id=tc.conv_id LEFT JOIN conv_summary s ON s.conv_id=c.id
         WHERE t.kind IN {DIALOGUE} AND t.ts!='' GROUP BY month,tc.conv_id ORDER BY month,min(t.ts),tc.conv_id""")
+    missing = []
     for month,first,last,cid,n_turns,title,summary in months:
         if period and period not in (month,quarter(month),month[:4]):
             continue
         if not summary:
-            raise ValueError("run titles before building digests for this period")
+            # Leave it out and report it; the period's fingerprint changes once titles fills it in.
+            missing.append(cid)
+            continue
         week = date.fromisoformat(first).isocalendar()[:2]
         text = f"{first}–{last}，期内{n_turns}轮 [c:{cid}] {title}：{summary}"
         inputs["month"][month].append((week,text,{"c:"+cid}))
     if period and not inputs["month"]:
         raise ValueError("no conversations in this period")
-    stats = dict(success=0,skipped=0,invalid_citations=0,uncited_points=0,intermediate_summaries=0,exports=[])
+    stats = dict(success=0,skipped=0,failed=0,failures=[],blocked=[],missing_summaries=sorted(set(missing)),
+                 invalid_citations=0,uncited_points=0,intermediate_summaries=0,exports=[])
+    blocked = set()
     for name in LEVELS[:through+1]:
         for key,entries in sorted(inputs[name].items()):
+            if key in blocked:
+                # A parent built from an incomplete set of children would read as complete.
+                stats["blocked"].append(key)
+                continue
             fingerprint = content_hash("digest-v1",llm.model,key,[(k,t,sorted(r)) for k,t,r in entries])
             cached = con.execute("SELECT input_hash,body_md FROM digest WHERE period=?",(key,)).fetchone()
             if cached and cached[0]==fingerprint:
                 body = cached[1]
                 stats["skipped"] += 1
             else:
-                body = reduce_material(llm,key,entries,budget,stats)
+                try:
+                    body = reduce_material(llm,key,entries,budget,stats)
+                except InferenceUnavailable as exc:
+                    stats["interrupted"] = str(exc)
+                    return stats
+                except (ValueError,KeyError,TypeError) as exc:
+                    stats["failed"] += 1
+                    stats["failures"].append({"period":key,"error":str(exc)})
+                    blocked.update({"month":(quarter(key),key[:4]),"quarter":(key[:4],)}.get(name,()))
+                    continue
                 with con:
                     con.execute("""INSERT INTO digest(period,level,body_md,model,input_hash) VALUES (?,?,?,?,?)
                         ON CONFLICT(period) DO UPDATE SET body_md=excluded.body_md,model=excluded.model,
