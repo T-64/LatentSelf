@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ssh -o BatchMode=yes server 'bash -s' <<'REMOTE'
+ssh -o BatchMode=yes "${LATENTSELF_SSH_HOST:-server-ts}" 'bash -s' <<'REMOTE'
 set -eu
 docker ps -a --format '{{.Names}} {{.State}} {{.Ports}}'
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader

@@ -20,7 +20,7 @@ kv_bytes=${LATENTSELF_KV_CACHE_BYTES:-$default_kv}
 [[ $kv_bytes == auto || $kv_bytes =~ ^[1-9][0-9]*$ ]] || { echo "invalid KV cache byte count" >&2; exit 2; }
 slots=${LATENTSELF_JUDGE_SLOTS:-1}
 [[ $slots =~ ^[1-4]$ ]] || { echo "invalid number of judgment slots" >&2; exit 2; }
-ssh -o BatchMode=yes server bash -s -- "$1" "$fraction" "$kv_bytes" "$slots" <<'REMOTE'
+ssh -o BatchMode=yes "${LATENTSELF_SSH_HOST:-server-ts}" bash -s -- "$1" "$fraction" "$kv_bytes" "$slots" <<'REMOTE'
 set -euo pipefail
 role=$1
 if [[ $role == llm ]]; then

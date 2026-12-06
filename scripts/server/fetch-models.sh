@@ -5,7 +5,7 @@ case "${1:-hub}" in
     hub|mirror) endpoint="${1:-hub}" ;;
     *) echo "usage: $0 [hub|mirror]" >&2; exit 2 ;;
 esac
-ssh -o BatchMode=yes server bash -s -- "$endpoint" <<'REMOTE'
+ssh -o BatchMode=yes "${LATENTSELF_SSH_HOST:-server-ts}" bash -s -- "$endpoint" <<'REMOTE'
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 if [[ $1 == mirror ]]; then export HF_ENDPOINT=https://hf-mirror.com; fi

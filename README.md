@@ -51,9 +51,11 @@ lself search '检索主题' --strict --images --since 2025-01 --until 2025-12 --
 scripts/server/fetch-models.sh             # 使用镜像时加 mirror
 scripts/server/up.sh embed
 ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:8001:127.0.0.1:8001 \
-       -L 127.0.0.1:8002:127.0.0.1:8002 -L 127.0.0.1:8003:127.0.0.1:8003 server
+       -L 127.0.0.1:8002:127.0.0.1:8002 -L 127.0.0.1:8003:127.0.0.1:8003 server-ts
 scripts/server/down.sh embed
 ```
+
+脚本默认经 Tailscale 主机别名 `server-ts` 连接服务器，可用 `LATENTSELF_SSH_HOST` 改成别的别名。隧道也建议走 `server-ts`：实测公网别名 `server` 的隧道会在长任务中途静默停止转发，请求一直挂起而不报错；嵌入任务中断后重跑会跳过已完成的部分。
 
 长任务可用 `scripts/run-logged.sh enrich --images` 等方式在 Mac 后台运行。它会打印 PID 和私有日志路径。默认推理端点可用 `LATENTSELF_LLM_URL`、`LATENTSELF_EMBED_URL`、`LATENTSELF_TEXT_EMBED_URL`、`LATENTSELF_RERANK_URL` 覆盖。任务结束后按开始前记录的状态恢复服务。
 

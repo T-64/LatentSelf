@@ -79,4 +79,4 @@ source_archive | docker exec -i "$name" sh -ec 'tar -xzf - -C /app && touch /app
 wait_ready
 trap - EXIT
 REMOTE
-} | ssh -o BatchMode=yes server bash -s -- "$role" "$revision"
+} | ssh -o BatchMode=yes "${LATENTSELF_SSH_HOST:-server-ts}" bash -s -- "$role" "$revision"
