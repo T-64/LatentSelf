@@ -92,6 +92,20 @@ class DigestFailureTest(unittest.TestCase):
         self.assertFalse((out / "digests/year/2024.md").exists())
 
 
+class DigestConvergenceTest(unittest.TestCase):
+    def test_verbose_summaries_still_converge(self):
+        from latentself.digests import reduce_material
+        # One long point per cited source: without a cap every summary is as long as its input.
+        def verbose(messages):
+            refs = sorted(references(messages[-1]["content"]))
+            return {s: [f"要点{'x' * 80} [{r}]" for r in refs] if s == "事件" else [] for s in SECTIONS}
+        entries = [(i // 5, "y" * 100 + f" [c:{i}]", {f"c:{i}"}) for i in range(30)]
+        stats = dict(intermediate_summaries=0, invalid_citations=0, uncited_points=0)
+        body = reduce_material(FakeLLM(verbose), "2024-01", entries, 1000, stats)
+        self.assertTrue(references(body))
+        self.assertGreater(stats["trimmed_points"], 0)
+
+
 class StudioGroupingTest(unittest.TestCase):
     def test_leading_model_chunk_joins_the_first_prompt(self):
         messages = [dict(index=0, role="model", text="template reply"), dict(index=1, role="user", text="question"),
