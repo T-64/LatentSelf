@@ -3,10 +3,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock,patch
 
-from latentself.interp.label import evaluate,measure,snippet,split_examples
+from latentself.interp.label import evaluate,measure,save_detection,snippet,split_examples
 
 
 class LabelTest(unittest.TestCase):
+    def test_half_score_retains_distinct_answer_patterns(self):
+        held = [("a",True),("b",False),("c",False),("d",True)]
+        llm = Mock()
+        for answers in ([True]*4,[False]*4,[True,True,False,False]):
+            with self.subTest(answers=answers):
+                llm.chat.return_value = {"active":answers}
+                predictions = []
+                self.assertEqual(evaluate(llm,{},held,predictions=predictions),.5)
+                self.assertEqual(predictions,answers)
+
     def test_labeler_and_reader_can_run_at_different_times(self):
         from latentself.db import connect
         from latentself.interp.experiment import register
@@ -25,6 +35,18 @@ class LabelTest(unittest.TestCase):
                 self.assertEqual(measure(db,None,llm,run,[7],stage="score")["scores"],[1.0])
                 self.assertEqual(measure(db,None,llm,run,[7],stage="score")["skipped"],1)
                 self.assertEqual(reader.call_count,2)
+                self.assertEqual(tuple(db.execute("SELECT evaluation,truth_bits,prediction_bits FROM feature_detection").fetchone()),
+                                 ("initial","10","10"))
+                llm.chat.return_value = {"active":[False,False]}
+                llm.chat.side_effect = None
+                answers = []
+                label = dict(label="标签",note="说明")
+                self.assertEqual(evaluate(llm,label,bundle["held"],predictions=answers),.5)
+                with db:
+                    save_detection(db,run,7,"repeat",llm.model,label,bundle["held"],answers)
+                self.assertEqual([tuple(r) for r in db.execute("SELECT evaluation,prediction_bits FROM feature_detection ORDER BY evaluation")],
+                                 [("initial","10"),("repeat","00")])
+                self.assertEqual(db.execute("SELECT detect_score FROM feature WHERE run_id=? AND feature=7",(run,)).fetchone()[0],1.)
 
     def test_no_holdout_reuse_balanced_scoring_and_exact_span(self):
         for n in (5,30,50):

@@ -35,7 +35,8 @@ def snippet(text,offsets,token,mark):
     return text[max(0,start-40):start]+("«" if mark else "")+text[start:end]+("»" if mark else "")+text[end:end+40]
 
 
-def evaluate(llm,label,tests):
+def evaluate(llm,label,tests,*,predictions=None):
+    """Return balanced accuracy and optionally collect the answers in test order."""
     if not tests or {v for _,v in tests}!={False,True}:
         return None
     schema = dict(type="object",additionalProperties=False,required=["active"],properties={
@@ -45,7 +46,20 @@ def evaluate(llm,label,tests):
                       json_schema=schema,max_tokens=256)["active"]
     if len(answer)!=len(tests) or any(type(v) is not bool for v in answer):
         raise ValueError("incomplete detection results")
+    if predictions is not None:
+        predictions.extend(answer)
     return mean(mean(pred==truth for pred,(_,truth) in zip(answer,tests) if truth==value) for value in (False,True))
+
+
+def save_detection(con,run,feature,evaluation,model,label,held,predictions):
+    """Checkpoint item-level decisions in the caller's transaction, without excerpts."""
+    truth = ''.join('1' if active else '0' for _,active in held)
+    predicted = ''.join('1' if active else '0' for active in predictions)
+    con.execute("""INSERT INTO feature_detection
+        (run_id,feature,evaluation,model,input_hash,truth_bits,prediction_bits) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(run_id,feature,evaluation) DO UPDATE SET model=excluded.model,
+        input_hash=excluded.input_hash,truth_bits=excluded.truth_bits,prediction_bits=excluded.prediction_bits""",
+        (run,feature,evaluation,model,content_hash(label,held),truth,predicted))
 
 
 def prepare_examples(con,client,run,f,seed,ids,material,offsets):
@@ -116,13 +130,18 @@ def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=No
                           dict(role="user",content=json.dumps(training,ensure_ascii=False))],json_schema=NAME,max_tokens=160)
         if not 0<len(label["label"])<=12 or not label.get("note"):
             raise ValueError("invalid feature label")
-        score = evaluate(llm,label,held)
+        predictions = []
+        score = evaluate(llm,label,held,predictions=predictions)
         with con:
             payload["scored_by"] = llm.model
             con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)",(key,json.dumps(payload,ensure_ascii=False)))
             con.execute("""INSERT INTO feature(run_id,feature,label,label_note,detect_score,label_model) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(run_id,feature) DO UPDATE SET label=excluded.label,label_note=excluded.label_note,
                 detect_score=excluded.detect_score,label_model=excluded.label_model""",(run,f,label["label"],label["note"],score,llm.model))
+            if score is not None:
+                save_detection(con,run,f,"initial",llm.model,label,held,predictions)
+            else:
+                con.execute("DELETE FROM feature_detection WHERE run_id=? AND feature=? AND evaluation='initial'",(run,f))
         summary["labeled"] += 1
         if score is not None:
             summary["scores"].append(score)
