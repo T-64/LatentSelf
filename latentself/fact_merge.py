@@ -75,13 +75,9 @@ def apply_candidate(con,llm,item,ids,pos,vectors):
     con.execute("UPDATE fact SET confidence=max(confidence,?) WHERE id=?",(item["confidence"],canonical))
     if relation=="same" and fid!=canonical:
         con.execute("INSERT OR IGNORE INTO fact_alias VALUES (?,?)",(fid,canonical))
-    if relation in ("new_replaces_old","old_replaces_new"):
-        older,newer = (match,fid) if relation=="new_replaces_old" else (fid,match)
-        dates = dict(con.execute("SELECT id,date_from FROM fact WHERE id IN (?,?)",(older,newer)))
-        if dates[older] and dates[newer] and dates[older]>dates[newer]:
-            older,newer = newer,older
-        con.execute("""UPDATE fact SET status='superseded',date_to=?,superseded_by=? WHERE id=?""",
-                    (dates[newer],newer,older))
+    # A replace vote only records that the two are related; both stay active. Similar wording proved a poor
+    # signal for "no longer true" (an audit found most such votes wrong), so ending a fact is left to the
+    # slot pass in fact_slots, which compares values of the same single-valued attribute.
     return relation
 
 
