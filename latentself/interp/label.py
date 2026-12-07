@@ -69,7 +69,7 @@ def prepare_examples(con,client,run,f,seed,ids,material,offsets):
     return dict(training=training,held=[(excerpt(u,False),truth) for u,truth in held])
 
 
-def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None,*,eligible_ids=None):
+def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None,*,eligible_ids=None,offsets=None):
     runrow = con.execute("SELECT unit_kind FROM sae_run WHERE id=?",(run,)).fetchone()
     if not runrow or runrow[0]!="turn_self":
         raise ValueError("feature labels require a personal turn_self run")
@@ -80,7 +80,9 @@ def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=No
     if eligible_ids is not None:
         ids &= eligible_ids
         corpus = content_hash(corpus, "complete-excerpts", sorted(ids))
-    offsets = {}
+    # A caller preparing a large cohort can batch-load offsets with the same reader tokenizer.
+    if offsets is None:
+        offsets = {}
     summary = dict(prepared=0,labeled=0,skipped=0,limited=0,limited_training=0,limited_validation=0,unscorable=0,scores=[])
     for f in features:
         key = f"feature_examples:{run}:{f}"
