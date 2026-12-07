@@ -3,7 +3,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from latentself.db import connect
-from latentself.taste import feedback_text, load_feedback, mark, material_parts, merge_entries, norm, screen
+from latentself.taste import (SHELVES, build_recs, feedback_text, load_feedback, mark, material_parts, merge_entries,
+                              norm, revise_profile, screen)
 
 
 def entry(title, status="mentioned", original=None, day="2026-01-01", domain="film"):
@@ -55,3 +56,39 @@ class TasteTest(unittest.TestCase):
             self.assertIn("看了，喜欢 | 录音那段太好了", feedback_text(items))
             with self.assertRaises(ValueError):
                 mark(work, "切腹", "meh")
+
+
+class FakeLLM:
+    model = "fake"
+
+    def __init__(self):
+        self.calls = []
+
+    def chat(self, messages, json_schema=None, **_):
+        self.calls.append(messages[-1]["content"])
+        if json_schema is None:
+            return "修订后的画像"
+        return {"items": []}
+
+
+class CompactRecsTest(unittest.TestCase):
+    def test_revise_profile_keeps_base_without_feedback(self):
+        with TemporaryDirectory() as work:
+            llm = FakeLLM()
+            self.assertEqual(revise_profile(llm, "原画像", [], work), "原画像")
+            self.assertEqual(llm.calls, [])
+
+    def test_compact_run_revises_profile_and_lists_only_the_shelf(self):
+        item = lambda title: dict(title=title, original_title=None, creator=None, status="finished",
+                                  impressions="很长的体会" * 40)
+        catalog = {"film": {"items": [item("某电影")]}, "game": {"items": [item("某游戏")]}}
+        with TemporaryDirectory() as work:
+            mark(work, "某推荐", "like", "好", today="2026-12-07")
+            llm = FakeLLM()
+            build_recs(catalog, llm, llm, work, workers=1, emit=lambda *_: None, base_profile="原画像")
+            self.assertIn("<现有画像>\n原画像", llm.calls[0])
+            film = next(c for c in llm.calls[1:] if "某电影" in c)
+            self.assertNotIn("某游戏", film)
+            self.assertLess(film.count("很长的体会"), 40)
+            self.assertIn("<画像>\n修订后的画像", film)
+            self.assertEqual(sum("<画像>" in c for c in llm.calls), len(SHELVES))
