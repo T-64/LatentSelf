@@ -32,3 +32,23 @@ class FactReviewTest(unittest.TestCase):
             result = verify(db,llm,emit=lambda _:None)
             self.assertEqual((result["invalid_quotes"],result["rejected"]),(1,1))
             self.assertEqual(db.execute("SELECT status FROM fact WHERE id='a'").fetchone()[0],"rejected")
+
+    def test_concurrent_verify_writes_each_verdict(self):
+        class ByText:
+            model = "fake"
+            def chat(self, messages, **_):
+                import json
+                claim = json.loads(messages[-1]["content"])["claim"]["text"]
+                return {"verdict":"supported" if claim.startswith("ok") else "contradicted"}
+        with TemporaryDirectory() as tmp:
+            db = connect(Path(tmp)/"fixture")
+            self.addCleanup(db.close)
+            for i in range(10):
+                tid = f"t{i}"
+                db.execute("INSERT INTO turn (id,source,kind,ts,prompt,snapshot) VALUES (?,'fixture','prompt','2024-01-01','I read a book','s')",(tid,))
+                db.execute("INSERT INTO fact(id,text,kind,confidence,status) VALUES (?,?,'event',2,'active')",(tid,("ok " if i%2 else "no ")+tid))
+                db.execute("INSERT INTO fact_evidence VALUES (?,?,'read a book')",(tid,tid))
+            db.commit()
+            result = verify(db,ByText(),emit=lambda _:None,workers=4)
+            self.assertEqual((result["success"],result["rejected"]),(10,5))
+            self.assertEqual(db.execute("SELECT count(*) FROM fact WHERE status='active' AND verified=1 AND text LIKE 'ok%'").fetchone()[0],5)
