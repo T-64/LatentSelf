@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from latentself.db import connect
-from latentself.taste import material_parts, merge_entries, norm, screen
+from latentself.taste import feedback_text, load_feedback, mark, material_parts, merge_entries, norm, screen
 
 
 def entry(title, status="mentioned", original=None, day="2026-01-01", domain="film"):
@@ -44,3 +44,14 @@ class TasteTest(unittest.TestCase):
             parts = material_parts(db, cap=200, limit=400)
             self.assertEqual([m for m, _ in parts], ["2026-01", "2026-01", "2026-02"])
             self.assertTrue(all("[省略 100 字]" in text for _, text in parts))
+
+    def test_mark_replaces_earlier_verdict_and_rejects_unknown(self):
+        with TemporaryDirectory() as work:
+            mark(work, "窃听大阴谋", "want", today="2026-12-01")
+            mark(work, "《窃听 大阴谋》", "like", "录音那段太好了", today="2026-12-07")
+            mark(work, "蒲公英", "skip", today="2026-12-07")
+            items = load_feedback(work)
+            self.assertEqual([(f["title"], f["verdict"]) for f in items], [("《窃听 大阴谋》", "like"), ("蒲公英", "skip")])
+            self.assertIn("看了，喜欢 | 录音那段太好了", feedback_text(items))
+            with self.assertRaises(ValueError):
+                mark(work, "切腹", "meh")
