@@ -340,6 +340,8 @@ def build_catalog(con, reader, work, workers=8, emit=print):
     entries, stats = read_works(con, reader, work, workers, emit)
     if stats["failed"]:
         return None, stats
+    # Parts finish in any order; sort so the merged material, and with it the cache key, is stable.
+    entries.sort(key=lambda e: (e["domain"], (e["dates"][:1] or ["9999"])[0], e["title"], json.dumps(e, ensure_ascii=False)))
     catalog = consolidate(reader, merge_entries(entries), work, workers)
     (Path(work) / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8")
     stats.update(raw_entries=len(entries), works=sum(len(c["items"]) for c in catalog.values()))
