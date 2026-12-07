@@ -35,7 +35,9 @@ class FactExtractTest(unittest.TestCase):
             self.assertEqual(extract(db,llm)["skipped"],1)
 
     def test_concurrent_workers_store_every_result_and_stop_on_outage(self):
+        from concurrent.futures import wait
         from threading import Lock
+        from unittest.mock import patch
         from latentself.backends import InferenceUnavailable
 
         class Flaky:
@@ -58,7 +60,12 @@ class FactExtractTest(unittest.TestCase):
                 db.execute("INSERT INTO turn (id,source,kind,ts,prompt,snapshot) VALUES (?,'fixture','prompt','2024-02-03','看书','s')",(f"t{i}",))
                 db.execute("INSERT INTO conversation(id,source,first_ts) VALUES (?,'fixture','2024-02-03')",(f"c{i}",))
                 db.execute("INSERT INTO turn_conv VALUES (?,?,0)",(f"t{i}",f"c{i}"))
-            down = extract(db,Flaky(down_after=3),workers=1,emit=lambda _:None)
+            # A delayed consumer can observe the outage first even with one worker.
+            def outage_first(futures):
+                wait(futures)
+                return iter(sorted(futures,key=lambda f: f.exception() is None))
+            with patch("latentself.facts.as_completed",side_effect=outage_first):
+                down = extract(db,Flaky(down_after=3),workers=1,emit=lambda _:None)
             self.assertEqual((down["success"],down["interrupted"]),(3,"quota"))
             result = extract(db,Flaky(),workers=4,emit=lambda _:None)
             self.assertEqual((result["success"],result["skipped"],result["candidates"],result["requests"]),(9,3,9,9))
