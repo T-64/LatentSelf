@@ -51,6 +51,7 @@ def evaluate(llm,label,tests):
 def prepare_examples(con,client,run,f,seed,ids,material,offsets):
     active = dict(con.execute("""SELECT a.unit_id,a.argmax_tok FROM sae_act a JOIN sae_unit s USING(run_id,unit_id)
                                  WHERE a.run_id=? AND a.feature=? AND a.act>0 ORDER BY a.act DESC,a.unit_id""",(run,f)))
+    active = {uid: token for uid, token in active.items() if uid in ids}
     best,random_pos,neg,held = split_examples(active,ids-active.keys(),seed+f)
     rng = random.Random(seed+f)
     wanted = dict.fromkeys(best+random_pos+neg+[uid for uid,_ in held])
@@ -68,7 +69,7 @@ def prepare_examples(con,client,run,f,seed,ids,material,offsets):
     return dict(training=training,held=[(excerpt(u,False),truth) for u,truth in held])
 
 
-def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None):
+def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None,*,eligible_ids=None):
     runrow = con.execute("SELECT unit_kind FROM sae_run WHERE id=?",(run,)).fetchone()
     if not runrow or runrow[0]!="turn_self":
         raise ValueError("feature labels require a personal turn_self run")
@@ -76,6 +77,9 @@ def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=No
     hashes = dict(con.execute("SELECT unit_id,input_hash FROM sae_unit WHERE run_id=? ORDER BY unit_id",(run,)))
     ids = set(hashes)
     corpus = content_hash(hashes,seed)
+    if eligible_ids is not None:
+        ids &= eligible_ids
+        corpus = content_hash(corpus, "complete-excerpts", sorted(ids))
     offsets = {}
     summary = dict(prepared=0,labeled=0,skipped=0,limited=0,limited_training=0,limited_validation=0,unscorable=0,scores=[])
     for f in features:

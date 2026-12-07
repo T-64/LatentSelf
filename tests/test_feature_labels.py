@@ -32,6 +32,10 @@ class LabelTest(unittest.TestCase):
             self.assertFalse(set(best+random+neg)&{u for u,_ in holdout})
             self.assertFalse(set(best)&set(random))
             self.assertTrue(holdout)
+            if n >= 30:
+                self.assertEqual((len(best),len(random),len(neg)),(10,10,10))
+                self.assertEqual((len(holdout),sum(truth for _,truth in holdout)),(20,10))
+                self.assertEqual(len(set(best+random+neg+[uid for uid,_ in holdout])),50)
         llm = Mock()
         llm.chat.return_value = dict(active=[True,True,True,True])
         self.assertEqual(evaluate(llm,{},[("a",True),("b",True),("c",True),("d",False)]),.5)

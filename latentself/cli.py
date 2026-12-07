@@ -437,6 +437,7 @@ def main(argv=None):
     experiment.add_argument("--model",choices=("9b","27b"))
     experiment.add_argument("--precision",choices=("bf16","bf16-offload","int8"))
     experiment.add_argument("--count",type=int,default=2000)
+    experiment.add_argument("--layers", type=int, nargs="+", help="reader layers for a screen or confirmation")
     experiment.add_argument("--select",action="store_true")
     encoder = steps.add_parser("encode")
     encoder.add_argument("--answers",action="store_true")
