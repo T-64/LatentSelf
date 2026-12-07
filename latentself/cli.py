@@ -310,6 +310,14 @@ def cmd_facts(a):
         result = merge(con,LocalLLM(),backend,a.vectors_only)
     elif a.action=="verify":
         result = verify(con,LocalLLM(),workers=a.workers)
+    elif a.action=="slots":
+        from .backends.llm import CodexLLM
+        from .fact_slots import canonicalize,label,resolve
+        llm = CodexLLM() if a.codex else LocalLLM()
+        result = label(con,llm,workers=a.workers)
+        if not result["failed"] and not result.get("interrupted"):
+            result.update(canonical=canonicalize(con,llm))
+            result.update(resolve(con))
     elif a.action=="export":
         result = export_facts(con,config.OUT)
     else:
@@ -526,6 +534,9 @@ def main(argv=None):
     ex.add_argument("--codex",action="store_true",help="send conversations to OpenAI through codex exec instead of the local server")
     steps.add_parser("merge").add_argument("--vectors-only",action="store_true")
     steps.add_parser("verify").add_argument("--workers",type=int,default=1,help="concurrent model requests")
+    sl = steps.add_parser("slots",help="label single-valued attribute slots, then end facts a later value replaced")
+    sl.add_argument("--codex",action="store_true",help="label with Codex (sends fact texts to OpenAI)")
+    sl.add_argument("--workers",type=int,default=1,help="concurrent model requests")
     steps.add_parser("export")
     review = steps.add_parser("review")
     review.add_argument("--seed",type=int,default=42)
