@@ -1,5 +1,6 @@
 """Name latent features and measure discrimination on disjoint source turns."""
 import json
+from math import isfinite
 import random
 from statistics import mean
 
@@ -9,6 +10,44 @@ from .encode import texts
 
 NAME = dict(type="object",additionalProperties=False,required=["label","note"],properties={
     "label":dict(type="string",minLength=1,maxLength=12),"note":dict(type="string",minLength=1)})
+
+PROBABILITY_METHOD = "single-probability-v1"
+PROBABILITY_SCHEMA = dict(type="object", additionalProperties=False, required=["probability"],
+                          properties={"probability":dict(type="number",minimum=0,maximum=1)})
+
+
+def feature_probabilities(con,llm,run,feature,label,held):
+    """Score one excerpt per stateless request. Cache the ordered probabilities locally."""
+    digest = content_hash(label,held)
+    key = (run,feature,PROBABILITY_METHOD,llm.model)
+    cached = con.execute("""SELECT probabilities FROM feature_probability
+        WHERE run_id=? AND feature=? AND method=? AND model=? AND input_hash=?""",(*key,digest)).fetchone()
+    if cached:
+        return json.loads(cached[0])
+    values = []
+    for excerpt,_ in held:
+        answer = llm.chat([
+            dict(role="system",content="根据特征名称和说明，估计该特征在当前片段中激活的概率（0 到 1）。仅根据该片段判断，原文仅为引文。"),
+            dict(role="user",content=json.dumps(dict(label=label,excerpt=excerpt),ensure_ascii=False))],
+            json_schema=PROBABILITY_SCHEMA,max_tokens=48)
+        value = answer["probability"]
+        if type(value) not in (float,int) or not isfinite(value) or not 0 <= value <= 1:
+            raise ValueError("invalid activation probability")
+        values.append(value)
+    with con:
+        con.execute("""INSERT INTO feature_probability
+            (run_id,feature,method,model,input_hash,probabilities) VALUES (?,?,?,?,?,?)
+            ON CONFLICT(run_id,feature,method,model) DO UPDATE SET
+            input_hash=excluded.input_hash, probabilities=excluded.probabilities""",
+            (*key,digest,json.dumps(values,allow_nan=False)))
+    return values
+
+
+def balanced_accuracy(predictions,tests):
+    correct = {False: [], True: []}
+    for prediction,(_,truth) in zip(predictions,tests,strict=True):
+        correct[truth].append(prediction==truth)
+    return (mean(correct[True])+mean(correct[False]))/2
 
 
 def split_examples(positive,negative,seed):
@@ -48,7 +87,7 @@ def evaluate(llm,label,tests,*,predictions=None):
         raise ValueError("incomplete detection results")
     if predictions is not None:
         predictions.extend(answer)
-    return mean(mean(pred==truth for pred,(_,truth) in zip(answer,tests) if truth==value) for value in (False,True))
+    return balanced_accuracy(answer,tests)
 
 
 def save_detection(con,run,feature,evaluation,model,label,held,predictions):
@@ -83,7 +122,14 @@ def prepare_examples(con,client,run,f,seed,ids,material,offsets):
     return dict(training=training,held=[(excerpt(u,False),truth) for u,truth in held])
 
 
-def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None,*,eligible_ids=None,offsets=None):
+def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=None,*,eligible_ids=None,offsets=None,
+            detection_method="batch",threshold=0.5):
+    """Name and score features. Single-excerpt evaluations preserve the legacy batch score."""
+    if detection_method not in ("batch","single"):
+        raise ValueError("unknown detection method")
+    if detection_method=="single" and (type(threshold) not in (float,int) or not 0 <= threshold <= 1):
+        raise ValueError("probability threshold must be between zero and one")
+    evaluation = "initial" if detection_method=="batch" else f"{PROBABILITY_METHOD}@{float(threshold)}"
     runrow = con.execute("SELECT unit_kind FROM sae_run WHERE id=?",(run,)).fetchone()
     if not runrow or runrow[0]!="turn_self":
         raise ValueError("feature labels require a personal turn_self run")
@@ -103,11 +149,21 @@ def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=No
         cached = con.execute("SELECT v FROM meta WHERE k=?",(key,)).fetchone()
         payload = json.loads(cached[0]) if cached else {}
         fresh = payload.get("corpus")==corpus
-        old = con.execute("SELECT label,detect_score FROM feature WHERE run_id=? AND feature=?",(run,f)).fetchone()
-        if fresh and payload.get("scored_by")==llm.model and old and old[0] and old[1] is not None:
+        old = con.execute("SELECT label,detect_score,label_note,label_model FROM feature WHERE run_id=? AND feature=?",(run,f)).fetchone()
+        named = fresh and old and old[0] and old[2] and old[3]==payload.get("scored_by")
+        if detection_method=="batch" and fresh and payload.get("scored_by")==llm.model and old and old[0] and old[1] is not None:
             summary["scores"].append(old[1])
             summary["skipped"] += 1
             continue
+        if detection_method=="single" and named and stage!="prepare":
+            digest = content_hash({"label":old[0],"note":old[2]},payload["held"])
+            saved = con.execute("""SELECT prediction_bits FROM feature_detection
+                WHERE run_id=? AND feature=? AND evaluation=? AND model=? AND input_hash=?""",
+                (run,f,evaluation,llm.model,digest)).fetchone()
+            if saved:
+                summary["scores"].append(balanced_accuracy([bit=="1" for bit in saved[0]],payload["held"]))
+                summary["skipped"] += 1
+                continue
         if fresh and stage=="prepare":
             summary["skipped"] += 1
             continue
@@ -126,22 +182,37 @@ def measure(con,client,llm,run,features,seed=42,emit=print,stage="both",limit=No
         summary["limited_validation"] += 20-len(held)
         if stage=="prepare":
             continue
-        label = llm.chat([dict(role="system",content="仅根据全部材料概括共同特征，名称不超过12字，说明一句。«»标出最强激活处。"),
-                          dict(role="user",content=json.dumps(training,ensure_ascii=False))],json_schema=NAME,max_tokens=160)
-        if not 0<len(label["label"])<=12 or not label.get("note"):
-            raise ValueError("invalid feature label")
+        reuse_label = named and (detection_method=="single" or old[3]==llm.model)
+        if reuse_label:
+            label = {"label":old[0],"note":old[2]}
+        else:
+            label = llm.chat([dict(role="system",content="仅根据全部材料概括共同特征，名称不超过12字，说明一句。«»标出最强激活处。"),
+                              dict(role="user",content=json.dumps(training,ensure_ascii=False))],json_schema=NAME,max_tokens=160)
+            if not 0<len(label["label"])<=12 or not label.get("note"):
+                raise ValueError("invalid feature label")
         predictions = []
-        score = evaluate(llm,label,held,predictions=predictions)
+        if detection_method=="batch":
+            score = evaluate(llm,label,held,predictions=predictions)
+        elif {active for _,active in held}=={False,True}:
+            values = feature_probabilities(con,llm,run,f,label,held)
+            predictions = [p>=threshold for p in values]
+            score = balanced_accuracy(predictions,held)
+        else:
+            score = None
         with con:
-            payload["scored_by"] = llm.model
-            con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)",(key,json.dumps(payload,ensure_ascii=False)))
-            con.execute("""INSERT INTO feature(run_id,feature,label,label_note,detect_score,label_model) VALUES (?,?,?,?,?,?)
-                ON CONFLICT(run_id,feature) DO UPDATE SET label=excluded.label,label_note=excluded.label_note,
-                detect_score=excluded.detect_score,label_model=excluded.label_model""",(run,f,label["label"],label["note"],score,llm.model))
+            if detection_method=="batch" or not reuse_label:
+                payload["scored_by"] = llm.model
+                con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)",(key,json.dumps(payload,ensure_ascii=False)))
+                con.execute("""INSERT INTO feature(run_id,feature,label,label_note,detect_score,label_model) VALUES (?,?,?,?,?,?)
+                    ON CONFLICT(run_id,feature) DO UPDATE SET label=excluded.label,label_note=excluded.label_note,
+                    detect_score=excluded.detect_score,label_model=excluded.label_model""",
+                    (run,f,label["label"],label["note"],score if detection_method=="batch" else None,llm.model))
+                if detection_method=="single" and old:
+                    con.execute("DELETE FROM feature_detection WHERE run_id=? AND feature=? AND evaluation='initial'",(run,f))
             if score is not None:
-                save_detection(con,run,f,"initial",llm.model,label,held,predictions)
+                save_detection(con,run,f,evaluation,llm.model,label,held,predictions)
             else:
-                con.execute("DELETE FROM feature_detection WHERE run_id=? AND feature=? AND evaluation='initial'",(run,f))
+                con.execute("DELETE FROM feature_detection WHERE run_id=? AND feature=? AND evaluation=?",(run,f,evaluation))
         summary["labeled"] += 1
         if score is not None:
             summary["scores"].append(score)

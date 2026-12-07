@@ -1,12 +1,69 @@
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock,patch
 
-from latentself.interp.label import evaluate,measure,save_detection,snippet,split_examples
+from latentself.interp.label import evaluate,feature_probabilities,measure,save_detection,snippet,split_examples
 
 
 class LabelTest(unittest.TestCase):
+    def test_single_excerpt_scores_reuse_names_and_can_be_rethresholded(self):
+        from latentself.db import connect
+        from latentself.interp.experiment import register
+        with TemporaryDirectory() as tmp:
+            db = connect(Path(tmp)/"db")
+            self.addCleanup(db.close)
+            run = register(db,"9b","bf16",8,"card","turn_self")
+            llm = Mock(model="fixture")
+            bundle = dict(training={"strong":[]},held=[("first",True),("second",False)])
+            llm.chat.side_effect = [dict(label="标签",note="说明"),dict(active=[False,False])]
+            with patch("latentself.interp.label.prepare_examples",return_value=bundle):
+                measure(db,None,llm,run,[7],emit=lambda _:None)
+            def single(threshold):
+                return measure(db,None,llm,run,[7],stage="score",detection_method="single",
+                               threshold=threshold,emit=lambda _:None)
+            llm.chat.reset_mock()
+            llm.chat.side_effect = [{"probability":.75},{"probability":.25}]
+            self.assertEqual(single(.75)["scores"],[1.])
+            self.assertEqual(single(.8)["scores"],[.5])
+            self.assertEqual(single(.75)["skipped"],1)
+            self.assertEqual(llm.chat.call_count,2)
+            for call,text in zip(llm.chat.call_args_list,("first","second"),strict=True):
+                payload = json.loads(call.args[0][-1]["content"])
+                self.assertEqual(payload,dict(label=dict(label="标签",note="说明"),excerpt=text))
+            stored = dict(db.execute("SELECT evaluation,prediction_bits FROM feature_detection"))
+            self.assertEqual(stored,{"initial":"00","single-probability-v1@0.75":"10","single-probability-v1@0.8":"00"})
+            self.assertEqual(db.execute("SELECT detect_score FROM feature").fetchone()[0],.5)
+            # A different prompt must not reuse scores for the previous input.
+            for invalid in (False,1.1,float("nan"),"0.5"):
+                llm.chat.side_effect = [{"probability":invalid}]
+                with self.assertRaisesRegex(ValueError,"invalid activation probability"):
+                    feature_probabilities(db,llm,run,7,dict(label="新名",note="说明"),bundle["held"])
+            self.assertEqual(json.loads(db.execute("SELECT probabilities FROM feature_probability").fetchone()[0]),[.75,.25])
+
+    def test_batch_can_follow_single_on_a_fresh_feature(self):
+        from latentself.db import connect
+        from latentself.interp.experiment import register
+        with TemporaryDirectory() as tmp:
+            db = connect(Path(tmp)/"db")
+            self.addCleanup(db.close)
+            run = register(db,"9b","bf16",8,"card","turn_self")
+            llm = Mock(model="fixture")
+            bundle = dict(training={"strong":[]},held=[("first",True),("second",False)])
+            llm.chat.side_effect = [dict(label="标签",note="说明"),{"probability":.2},{"probability":.1}]
+            with patch("latentself.interp.label.prepare_examples",return_value=bundle):
+                result = measure(db,None,llm,run,[7],detection_method="single",emit=lambda _:None)
+            self.assertEqual(result["scores"],[.5])
+            self.assertIsNone(db.execute("SELECT detect_score FROM feature").fetchone()[0])
+            llm.chat.reset_mock()
+            llm.chat.side_effect = [dict(active=[True,False])]
+            result = measure(db,None,llm,run,[7],stage="score",emit=lambda _:None)
+            self.assertEqual(result["scores"],[1.])
+            self.assertEqual(llm.chat.call_count,1)
+            self.assertEqual(dict(db.execute("SELECT evaluation,prediction_bits FROM feature_detection")),
+                             {"initial":"10","single-probability-v1@0.5":"00"})
+
     def test_half_score_retains_distinct_answer_patterns(self):
         held = [("a",True),("b",False),("c",False),("d",True)]
         llm = Mock()

@@ -15,6 +15,14 @@ CREATE TABLE IF NOT EXISTS feature_detection (
 );
 """
 
+FEATURE_PROBABILITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS feature_probability (
+    run_id TEXT NOT NULL, feature INTEGER NOT NULL, method TEXT NOT NULL, model TEXT NOT NULL,
+    input_hash TEXT NOT NULL, probabilities TEXT NOT NULL,
+    PRIMARY KEY (run_id, feature, method, model)
+);
+"""
+
 SCHEMA = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -89,7 +97,7 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_turn USING fts5(
     turn_id UNINDEXED, prompt, answer, extra, tokenize = 'trigram'
 );
-""" + FEATURE_DETECTION_SCHEMA
+""" + FEATURE_DETECTION_SCHEMA + FEATURE_PROBABILITY_SCHEMA
 
 
 def _backfill_frame_origins(con):
