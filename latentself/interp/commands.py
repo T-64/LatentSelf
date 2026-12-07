@@ -12,6 +12,8 @@ from .label import measure
 
 def dispatch(con,out,args):
     client = Client()
+    if args.action in ("encode","baseline"):
+        con.execute("PRAGMA busy_timeout=30000")
     if args.action=="experiment":
         if args.select:
             best,run,metrics = select_saved(con)

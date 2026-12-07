@@ -22,7 +22,11 @@ class InferenceUnavailable(OSError):
     """No complete inference response could be obtained through the tunnel."""
 
 
-def post(url, payload, timeout=120):
+class InferenceReadTimeout(InferenceUnavailable):
+    """The client stopped waiting for a response. The server may still be working."""
+
+
+def post(url, payload, timeout=120, *, retry_timeout=True):
     target = urlparse(url)
     if target.scheme not in ('http', 'https') or target.hostname not in ('127.0.0.1', 'localhost', '::1'):
         raise ValueError("model URL must use a loopback SSH tunnel")
@@ -39,7 +43,11 @@ def post(url, payload, timeout=120):
             raise InferenceHTTPError(error.code) from error
         except URLError as error:
             raise InferenceUnavailable("inference endpoint is unreachable") from error
-        except (IncompleteRead, ConnectionResetError, BrokenPipeError, TimeoutError) as error:
+        except TimeoutError as error:
+            if attempt or not retry_timeout:
+                raise InferenceReadTimeout(f"inference response timed out after {timeout:g}s") from error
+            sleep(1)
+        except (IncompleteRead, ConnectionResetError, BrokenPipeError) as error:
             if attempt:
                 raise InferenceUnavailable("inference connection closed before a complete response") from error
             sleep(1)

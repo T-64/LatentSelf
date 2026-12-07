@@ -120,6 +120,8 @@ lself write "一段经历" --continue
 
 服务器端运行 `bash scripts/server/fetch-readers.sh` 缓存固定版本的 9B、27B 读者和实验层。可从 Mac 执行 `ssh server 'bash -s' < scripts/server/fetch-readers.sh`。读者监听服务器回环端口 8003；同端口的文本向量服务须先停止。把 `LATENTSELF_READER_URL` 指向 SSH 转发的本机地址。
 
+长时间编码时，把 `LATENTSELF_SSH_HOST` 设为大流量传输用的 SSH 主机，在一个终端运行 `scripts/server/reader-tunnel.sh 18003`，并在运行 CLI 的终端设置 `LATENTSELF_READER_URL=http://127.0.0.1:18003`。隧道中断后会自动重连，reader 请求会退避重试。重试耗尽时，可在连接恢复后再次运行同一条编码命令；已完成且输入指纹相同的单元会跳过。
+
 ```bash
 lself units --sample-paste 100
 lself units --sample-paste 100 --label
