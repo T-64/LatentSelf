@@ -263,6 +263,29 @@ def cmd_digest(a):
         sys.exit(1)
 
 
+def cmd_taste(a):
+    """Catalog the works the owner discussed, then recommend from it. Sends the owner's prompts to OpenAI."""
+    from .backends.llm import CodexLLM
+    from .exports import export_markdown
+    from . import taste
+    con = _con()
+    work = config.DATA/"processed"/"latentself"/"taste"
+    reader = CodexLLM(model=a.reader, effort="high")
+    catalog,stats = taste.build_catalog(con,reader,work,a.workers)
+    if catalog is None:
+        print(json.dumps(stats,ensure_ascii=False))
+        sys.exit(1)
+    path = export_markdown(con,config.OUT/"taste"/"作品集.md",taste.render_catalog(catalog))
+    stats["catalog"] = str(path)
+    if a.action=="recommend":
+        background = Path(a.background).expanduser().read_text(encoding="utf-8") if a.background else ""
+        text = taste.build_recs(catalog,CodexLLM(model=a.writer,effort="high"),CodexLLM(model=a.checker,effort="medium"),
+                                work,background,a.workers,a.n)
+        stats["recommendations"] = str(export_markdown(con,config.OUT/"taste"/"推荐.md",text))
+    stats.pop("failures",None)
+    print(json.dumps(stats,ensure_ascii=False))
+
+
 def cmd_facts(a):
     from .backends.embed import Embedder,VL
     from .backends.llm import LocalLLM
@@ -475,6 +498,15 @@ def main(argv=None):
     s.add_argument("--level",choices=("month","quarter","year"))
     s.add_argument("--period")
     s.set_defaults(f=cmd_digest)
+    s = sub.add_parser("taste",help="catalog discussed works and recommend new ones (sends prompts to OpenAI via Codex)")
+    s.add_argument("action",choices=("catalog","recommend"))
+    s.add_argument("--workers",type=int,default=16)
+    s.add_argument("--n",type=int,default=20,help="recommendations per shelf")
+    s.add_argument("--reader",default="gpt-6.2-astra")
+    s.add_argument("--writer",default="gpt-6.2-astra")
+    s.add_argument("--checker",default="gpt-6.2-sol",help="a different model from the writer")
+    s.add_argument("--background",help="a text file with the owner's background for the taste profile")
+    s.set_defaults(f=cmd_taste)
     s = sub.add_parser("facts",help="extract, reconcile and verify personal facts")
     steps = s.add_subparsers(dest="action",required=True)
     ex = steps.add_parser("extract")
