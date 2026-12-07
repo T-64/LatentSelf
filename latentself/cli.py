@@ -268,8 +268,16 @@ def cmd_taste(a):
     from .backends.llm import CodexLLM
     from .exports import export_markdown
     from . import taste
-    con = _con()
     work = config.DATA/"processed"/"latentself"/"taste"
+    if a.action=="mark":
+        if not a.title or not a.verdict:
+            sys.exit("usage: lself taste mark TITLE {"+",".join(taste.VERDICTS)+"} [--note TEXT]")
+        print(json.dumps(taste.mark(work,a.title,a.verdict,a.note or ""),ensure_ascii=False))
+        return
+    if a.action=="feedback":
+        print(taste.feedback_text(taste.load_feedback(work)) or "no feedback yet")
+        return
+    con = _con()
     reader = CodexLLM(model=a.reader, effort="high")
     catalog,stats = taste.build_catalog(con,reader,work,a.workers)
     if catalog is None:
@@ -499,7 +507,10 @@ def main(argv=None):
     s.add_argument("--period")
     s.set_defaults(f=cmd_digest)
     s = sub.add_parser("taste",help="catalog discussed works and recommend new ones (sends prompts to OpenAI via Codex)")
-    s.add_argument("action",choices=("catalog","recommend"))
+    s.add_argument("action",choices=("catalog","recommend","mark","feedback"))
+    s.add_argument("title",nargs="?",help="mark: the work's title, as written in 推荐.md")
+    s.add_argument("verdict",nargs="?",choices=("like","dislike","seen","want","skip"),help="mark: your verdict")
+    s.add_argument("--note",help="mark: why, in a few words (the recommender reads it)")
     s.add_argument("--workers",type=int,default=16)
     s.add_argument("--n",type=int,default=20,help="recommendations per shelf")
     s.add_argument("--reader",default="gpt-6.2-astra")
