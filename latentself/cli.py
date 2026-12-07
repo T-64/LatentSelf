@@ -264,8 +264,8 @@ def cmd_digest(a):
 
 
 def cmd_taste(a):
-    """Catalog the works the owner discussed, then recommend from it. Sends the owner's prompts to OpenAI."""
-    from .backends.llm import CodexLLM
+    """Catalog the works the owner discussed, then recommend from it (local model by default)."""
+    from .backends.llm import LocalLLM
     from .exports import export_markdown
     from . import taste
     work = config.DATA/"processed"/"latentself"/"taste"
@@ -278,17 +278,31 @@ def cmd_taste(a):
         print(taste.feedback_text(taste.load_feedback(work)) or "no feedback yet")
         return
     con = _con()
-    reader = CodexLLM(model=a.reader, effort="high")
-    catalog,stats = taste.build_catalog(con,reader,work,a.workers)
-    if catalog is None:
-        print(json.dumps(stats,ensure_ascii=False))
-        sys.exit(1)
-    path = export_markdown(con,config.OUT/"taste"/"作品集.md",taste.render_catalog(catalog))
-    stats["catalog"] = str(path)
+    if a.backend=="local":
+        # The local model's context cannot hold the month-sized reading parts or the whole catalog, so reuse
+        # the saved catalog and the newest full profile, and only fold in feedback and recommend per shelf.
+        if a.action=="catalog":
+            sys.exit("catalog needs a long-context model (--backend codex); recommend reuses the saved catalog.json")
+        saved = work/"catalog.json"
+        profiles = sorted((p for p in work.glob("profile-*.json") if not p.name.startswith("profile-rev-")),
+                          key=lambda p: p.stat().st_mtime)
+        if not saved.is_file() or not profiles:
+            sys.exit("no saved catalog.json or profile in "+str(work))
+        catalog = json.loads(saved.read_text(encoding="utf-8"))
+        stats = dict(works=sum(len(c["items"]) for c in catalog.values()),profile=profiles[-1].name)
+        writer = checker = LocalLLM()
+        base = json.loads(profiles[-1].read_text(encoding="utf-8"))["text"]
+    else:
+        from .backends.llm import CodexLLM
+        catalog,stats = taste.build_catalog(con,CodexLLM(model=a.reader,effort="high"),work,a.workers)
+        if catalog is None:
+            print(json.dumps(stats,ensure_ascii=False))
+            sys.exit(1)
+        stats["catalog"] = str(export_markdown(con,config.OUT/"taste"/"作品集.md",taste.render_catalog(catalog)))
+        writer,checker,base = CodexLLM(model=a.writer,effort="high"),CodexLLM(model=a.checker,effort="medium"),None
     if a.action=="recommend":
         background = Path(a.background).expanduser().read_text(encoding="utf-8") if a.background else ""
-        text = taste.build_recs(catalog,CodexLLM(model=a.writer,effort="high"),CodexLLM(model=a.checker,effort="medium"),
-                                work,background,a.workers,a.n)
+        text = taste.build_recs(catalog,writer,checker,work,background,a.workers,a.n,base_profile=base)
         stats["recommendations"] = str(export_markdown(con,config.OUT/"taste"/"推荐.md",text))
     stats.pop("failures",None)
     print(json.dumps(stats,ensure_ascii=False))
@@ -514,13 +528,15 @@ def main(argv=None):
     s.add_argument("--level",choices=("month","quarter","year"))
     s.add_argument("--period")
     s.set_defaults(f=cmd_digest)
-    s = sub.add_parser("taste",help="catalog discussed works and recommend new ones (sends prompts to OpenAI via Codex)")
+    s = sub.add_parser("taste",help="catalog discussed works and recommend new ones")
     s.add_argument("action",choices=("catalog","recommend","mark","feedback"))
     s.add_argument("title",nargs="?",help="mark: the work's title, as written in 推荐.md")
     s.add_argument("verdict",nargs="?",choices=("like","dislike","seen","want","skip"),help="mark: your verdict")
     s.add_argument("--note",help="mark: why, in a few words (the recommender reads it)")
     s.add_argument("--workers",type=int,default=16)
     s.add_argument("--n",type=int,default=20,help="recommendations per shelf")
+    s.add_argument("--backend",choices=("local","codex"),default="local",
+                   help="local: the server model, reusing catalog.json; codex: OpenAI models below (sends prompts to OpenAI)")
     s.add_argument("--reader",default="gpt-6.2-astra")
     s.add_argument("--writer",default="gpt-6.2-astra")
     s.add_argument("--checker",default="gpt-6.2-sol",help="a different model from the writer")
