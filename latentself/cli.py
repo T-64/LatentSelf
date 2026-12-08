@@ -309,7 +309,8 @@ def cmd_features(a):
     from .interp.dashboard import build
     from .interp.encode import Client
     con = _con()
-    print(json.dumps(build(con,Client(),selected(con),config.OUT,a.limit),ensure_ascii=False))
+    client = None if a.offline else Client()
+    print(json.dumps(build(con,client,selected(con),config.OUT,a.limit),ensure_ascii=False))
 
 
 def cmd_catalog(a):
@@ -430,6 +431,7 @@ def main(argv=None):
     s = sub.add_parser("features",help="render the private static feature dashboard")
     s.add_argument("action",choices=("build-dashboard",))
     s.add_argument("--limit",type=int)
+    s.add_argument("--offline",action="store_true",help="skip the GPU reader: plain excerpts, no token highlights")
     s.set_defaults(f=cmd_features)
     s = sub.add_parser("interp",help="compare readers and encode selected sparse features")
     steps = s.add_subparsers(dest="action",required=True)
