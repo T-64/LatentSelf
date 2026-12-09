@@ -26,6 +26,12 @@ def _con():
 
 
 def cmd_ingest(a):
+    if a.source == "claude":
+        from .ingest import claude
+        from contextlib import closing
+        with closing(connect_core(config.DB_PATH)) as con:
+            print(json.dumps(claude.ingest(con, a.snapshot or config.DATA / "raw"), ensure_ascii=False, indent=2))
+        return
     if a.source == "aistudio":
         from .ingest import aistudio
         from contextlib import closing
@@ -540,7 +546,7 @@ def main(argv=None):
     s.add_argument("--retry-errors", action="store_true")
     s.set_defaults(f=cmd_enrich)
     s = sub.add_parser("ingest"); s.add_argument("--snapshot")
-    s.add_argument("--source", choices=("gemini","aistudio"), default="gemini")
+    s.add_argument("--source", choices=("gemini","aistudio","claude"), default="gemini")
     s.set_defaults(f=cmd_ingest)
     s = sub.add_parser("stats"); s.set_defaults(f=cmd_stats)
     s = sub.add_parser("grep"); s.add_argument("text"); s.add_argument("--answers", action="store_true", help="also search Gemini's answers")
