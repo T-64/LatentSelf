@@ -223,12 +223,15 @@ def make_handler(db_path, memory_root, features):
             pass
 
         def send(self, code, body, kind="application/json; charset=utf-8"):
-            self.send_response(code)
-            self.send_header("Content-Type",kind)
-            self.send_header("Content-Length",str(len(body)))
-            self.send_header("Cache-Control","no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(code)
+                self.send_header("Content-Type",kind)
+                self.send_header("Content-Length",str(len(body)))
+                self.send_header("Cache-Control","no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the page dropped a stale request (typing a new search aborts the old one)
 
         def do_GET(self):
             # Refuse DNS-rebinding requests: a page on another site may resolve its own name to 127.0.0.1.
