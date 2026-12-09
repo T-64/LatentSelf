@@ -97,6 +97,10 @@ class WebTest(unittest.TestCase):
         self.assertIn("保守治疗", pack["text"])
         browse = json.load(urlopen(base+"/api/browse?kind="+quote("健康")))
         self.assertEqual([r["conv_id"] for r in browse["results"]], ["own"])
+        from urllib.request import Request
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(Request(base+"/api/overview", headers={"Host": "evil.example"}))
+        self.assertEqual(caught.exception.code, 403)
         for path, code in (("/api/conversation?id=missing", 404), ("/api/search?q=", 400), ("/etc/passwd", 404)):
             with self.assertRaises(HTTPError) as caught:
                 urlopen(base+path)

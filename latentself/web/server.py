@@ -231,6 +231,10 @@ def make_handler(db_path, memory_root, features):
             self.wfile.write(body)
 
         def do_GET(self):
+            # Refuse DNS-rebinding requests: a page on another site may resolve its own name to 127.0.0.1.
+            host = (self.headers.get("Host") or "").rsplit(":",1)[0]
+            if host not in ("127.0.0.1","localhost"):
+                return self.send(403,b'{"error":"forbidden host"}')
             url = urlparse(self.path)
             q = {k:v[-1] for k,v in parse_qs(url.query).items()}
             if url.path in ("/","/index.html"):
