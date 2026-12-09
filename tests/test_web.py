@@ -12,6 +12,8 @@ from tests.fakes import FakeLLM
 from latentself.db import connect
 from latentself.search import search
 from latentself.web.server import Features, conversation, make_handler, memory_pack, memory_packs, search_page
+from latentself.web.sky import Sky, feature_stars, stars, tsne
+import numpy as np
 
 
 def seed(con):
@@ -105,6 +107,48 @@ class WebTest(unittest.TestCase):
             with self.assertRaises(HTTPError) as caught:
                 urlopen(base+path)
             self.assertEqual(caught.exception.code, code)
+
+    def add_embeddings(self):
+        rng = np.random.default_rng(1)
+        for tid in ("t1", "t2", "t3", "t4"):
+            vec = rng.normal(size=8).astype(np.float16).tobytes()
+            self.con.execute("INSERT INTO embedding VALUES ('turn',?,'Qwen/Qwen3-Embedding-8B',8,'h',?)", (tid, vec))
+        self.con.commit()
+
+    def test_sky_places_each_conversation_once_and_caches_the_layout(self):
+        self.add_embeddings()
+        positions = Sky(self.db, self.root/"web").load()
+        self.assertEqual(set(positions), {"own", "paste", "other"})
+        self.assertTrue((self.root/"web/sky.json").exists())
+        self.assertEqual(Sky(self.db, self.root/"web").load(), positions)  # read back from the cache
+        rows = stars(self.con, positions)
+        self.assertEqual([r[0] for r in rows], ["other", "own", "paste"])  # oldest first
+        self.assertEqual(rows[1][5:], [2, "健康", "膝盖与鞋垫"])
+        self.con.executemany("INSERT INTO sae_act VALUES ('r',?,7,?,0,0)", [("t1", 2.0), ("t2", 1.0), ("t3", 9.0)])
+        self.con.commit()
+        placed = feature_stars(self.con, "r", positions)
+        self.assertEqual([c for c, _ in placed[7]["stars"]], ["own"])  # the pasted turn does not count
+        self.assertEqual((placed[7]["x"], placed[7]["y"]), tuple(round(v, 4) for v in positions["own"]))
+
+    def test_tsne_keeps_clusters_apart(self):
+        rng = np.random.default_rng(0)
+        x = np.vstack([rng.normal(0, .1, (20, 10)), rng.normal(3, .1, (20, 10))])
+        y = tsne(x, iters=300)
+        inside = np.linalg.norm(y[:20]-y[:20].mean(0), axis=1).mean()
+        between = np.linalg.norm(y[:20].mean(0)-y[20:].mean(0))
+        self.assertGreater(between, 3*inside)
+
+    def test_sky_route_reports_pending_until_the_map_exists(self):
+        self.add_embeddings()
+        sky = Sky(self.db, self.root/"web")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.db, self.root/"t", Features(self.db, "none", sky), sky))
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+        self.assertTrue(json.load(urlopen(base+"/api/sky"))["pending"])
+        sky.load()
+        self.assertEqual(len(json.load(urlopen(base+"/api/sky"))["stars"]), 3)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 from pathlib import Path
 import threading
 from urllib.parse import parse_qs, urlparse
@@ -58,6 +59,23 @@ def browse(con, kind):
     return dict(kind=kind,total=len(rows),results=rows[:PAGE*2])
 
 
+def pack_excerpt(text, size=240):
+    """Opening of a pack without its shared header: the first section after the usage note and background."""
+    sections = re.split(r"\n(?=## )", text)
+    body = next((x for x in sections[1:] if not x.startswith("## 通用背景")), sections[-1])
+    lines = [l for l in body.splitlines() if l.strip() and not l.startswith(("#", ">"))]
+    return tidy(" ".join(lines))[:size]
+
+
+def tidy(text):
+    """Drop citation markers and confidence stars that only make sense inside the pack."""
+    text = re.sub(r"\[(?:i|A|C|c|PROFILE)[^\]]{0,60}\]|★+|\*\*", "", text)
+    text = re.sub(r"[，,、]\s*(?=[，,；;）)])", "", text)
+    text = re.sub(r"[（(][，,；; ]*[）)]", "", text)
+    text = re.sub(r"(^|\s)- ", r"\1· ", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
 def memory_packs(root, query=None):
     """Topic packs (<root>/<topic>/MEMORY.md). With a query, only packs that mention it, best first."""
     packs = []
@@ -77,8 +95,8 @@ def memory_packs(root, query=None):
             tail = text.rstrip()[-400:]
             excerpt = tail[tail.find("\n")+1:] if "\n" in tail else tail
         else:
-            excerpt = text[max(0,at-60):at+180] if at>=0 else text[:240]
-        packs.append(dict(topic=topic,hits=hits,chars=len(text),excerpt=excerpt))
+            excerpt = text[max(0,at-60):at+180] if at>=0 else pack_excerpt(text)
+        packs.append(dict(topic=topic,hits=hits,chars=len(text),excerpt=tidy(excerpt)))
     return sorted(packs,key=lambda p:(-p["hits"],p["topic"]))
 
 
@@ -162,16 +180,34 @@ def conversation(con, cid):
 
 class Features:
     """Feature list and detail pages. Co-activation needs one pass over millions of rows, so it loads once, lazily."""
-    def __init__(self, db_path, run):
-        self.db_path, self.run = db_path, run
+    def __init__(self, db_path, run, sky=None):
+        self.db_path, self.run, self.sky = db_path, run, sky
         self.lock = threading.Lock()
+        self.place_lock = threading.Lock()
         self._together = None
         self._listing = None
+        self._places = None
+
+    def places(self):
+        """Where each feature sits on the star map; None until the map exists."""
+        if self.sky is None or self.sky.get() is None:
+            return None
+        with self.place_lock:
+            if self._places is None:
+                from .sky import feature_stars
+                con = readonly(self.db_path)
+                try:
+                    self._places = feature_stars(con,self.run,self.sky.get())
+                finally:
+                    con.close()
+            return self._places
 
     def listing(self, con):
         if self._listing is None:
             self._listing = self._list(con)
-        return self._listing
+        places = self.places() or {}
+        rows = [dict(r,**{k:v for k,v in places.get(r["feature"],{}).items() if k!="stars"}) for r in self._listing["features"]]
+        return dict(self._listing,features=rows,placed=bool(places))
 
     def _list(self, con):
         from ..interp.dashboard import detection_scores
@@ -209,13 +245,14 @@ class Features:
         co = Counter(o for u in units_of.get(feature,[]) for o in features_of[u] if o!=feature).most_common(10)
         labels = dict(con.execute(f"SELECT feature,label FROM feature WHERE run_id=? AND feature IN ({','.join('?'*len(co)) or 'NULL'})",
                                   [self.run,*[f for f,_ in co]]))
-        return dict(dict(row),n=len(hits),months=sorted(months.items()),
+        place = (self.places() or {}).get(feature,{})
+        return dict(dict(row),n=len(hits),months=sorted(months.items()),stars=place.get("stars",[]),
                     samples=[dict(text=h["prompt"][:500],omitted=max(0,len(h["prompt"])-500),ts=h["ts"],act=h["act"],
                                   conv_id=h["conv_id"],url=h["url"]) for h in own[:16]],
                     together=[dict(feature=f,label=labels.get(f),n=n) for f,n in co])
 
 
-def make_handler(db_path, memory_root, features):
+def make_handler(db_path, memory_root, features, sky=None):
     index = (HERE/"index.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
@@ -246,6 +283,10 @@ def make_handler(db_path, memory_root, features):
             try:
                 if url.path=="/api/overview":
                     data = overview(con)
+                elif url.path=="/api/sky":
+                    from .sky import stars
+                    positions = sky.get() if sky else None
+                    data = dict(stars=stars(con,positions)) if positions else dict(pending=True,error=sky.error if sky else "no map")
                 elif url.path=="/api/search":
                     query = q.get("q","").strip()
                     if not query:
@@ -278,8 +319,15 @@ def make_handler(db_path, memory_root, features):
 def serve(port=8770, *, db_path=None, memory_root=None, run=DEFAULT_RUN):
     db_path = db_path or config.DB_PATH
     memory_root = memory_root or config.MEMORY
-    features = Features(db_path,run)
-    threading.Thread(target=features.together,daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features))
+    from .sky import Sky
+    sky = Sky(db_path,Path(db_path).parent/"web")
+    features = Features(db_path,run,sky)
+
+    def warm():
+        sky.load()
+        features.places()
+        features.together()
+    threading.Thread(target=warm,daemon=True).start()
+    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features,sky))
     print(f"LatentSelf → http://127.0.0.1:{port}",flush=True)
     server.serve_forever()
