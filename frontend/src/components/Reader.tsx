@@ -1,52 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { create } from "zustand"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkCjkFriendly from "remark-cjk-friendly"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { useConversation, useFeature, useFeatures, useOverview, usePack, type Turn } from "@/lib/api"
 import { dot, kindName, num, pad, span, srcOf, wordsRe } from "@/lib/format"
 import { Hl } from "@/lib/hl"
-import { go, route, useRoute } from "@/lib/route"
+import { go, route } from "@/lib/route"
+import { closeReader, stepResult, type Target } from "@/lib/reader"
 import { markText, setSafeHTML } from "@/lib/sanitize"
 import { fit, useMap, useResults, useSky, wordsFor, type Star } from "@/store"
 
-/** Packs and the digest open without a route of their own, as on the old page. */
-type Side = { kind: "pack"; topic: string; q?: string | null } | { kind: "digest" } | null
-export const useSide = create<{ side: Side }>(() => ({ side: null }))
-export const openPack = (topic: string, q?: string | null) => useSide.setState({ side: { kind: "pack", topic, q } })
-export const openDigest = () => useSide.setState({ side: { kind: "digest" } })
-
-export type Target = { kind: "conv"; id: string; q: string | null } | { kind: "feature"; id: number } | Exclude<Side, null> | null
-export function useTarget(): Target {
-  const r = useRoute()
-  const side = useSide((s) => s.side)
-  if (r.path.startsWith("/c/")) return { kind: "conv", id: decodeURIComponent(r.path.slice(3)), q: r.params.get("q") }
-  if (r.path === "/features" && r.params.get("f")) return { kind: "feature", id: +r.params.get("f")! }
-  return side
-}
-
-let cameFromApp = false
-addEventListener("hashchange", () => { cameFromApp = true })
-export function closeReader() {
-  const r = route()
-  if (useSide.getState().side) useSide.setState({ side: null })
-  if (r.path.startsWith("/c/")) { if (cameFromApp && history.length > 1) history.back(); else go("/") }
-  else if (r.params.has("f")) { const p = Object.fromEntries(r.params); delete p.f; go(r.path, p, { replace: true }) }
-  useMap.setState({ focus: -1 })
-}
-
-export function stepResult(d: number) {
-  const r = route(), id = decodeURIComponent(r.path.slice(3)), { ids } = useResults.getState(), i = ids.indexOf(id), next = ids[i + d]
-  if (i < 0 || !next) return toast(d > 0 ? "已经是最后一条" : "已经是第一条", { duration: 1400 })
-  const q = r.params.get("q")
-  go("/c/" + encodeURIComponent(next), q ? { q } : null, { replace: true })
-}
+export default Reader
 
 /** Header strip + scrolling body. The container (resizable panel or mobile drawer) is the caller's. */
 export function Reader({ target }: { target: Exclude<Target, null> }) {

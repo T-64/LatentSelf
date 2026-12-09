@@ -6,8 +6,8 @@ import { useFeatures, useMemory } from "@/lib/api"
 import { num, pad } from "@/lib/format"
 import { go, type Route } from "@/lib/route"
 import { fitAll, useMap, type PlacedFeature } from "@/store"
-import { openPack } from "@/components/Reader"
-import { motion } from "motion/react"
+import { openPack } from "@/lib/reader"
+import * as M from "motion/react-m"
 import { cn } from "@/lib/utils"
 
 const pill = "h-7 rounded-full border-hair2 bg-transparent px-3 font-serif text-[13px] text-soft hover:bg-accent hover:text-ink data-[pressed]:border-amber/60 data-[pressed]:bg-amber/10 data-[pressed]:text-amber"
@@ -80,13 +80,13 @@ export function MemoryView() {
       <div className="mx-auto grid max-w-6xl grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4">
         {m.isPending && Array.from({ length: 8 }, (_, i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-muted" />)}
         {m.data?.packs.map((p, i) => (
-          <motion.button key={p.topic} onClick={() => openPack(p.topic)} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .04, duration: .6, ease: [.2, .8, .2, 1] }}
+          <M.button key={p.topic} onClick={() => openPack(p.topic)} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .04, duration: .6, ease: [.2, .8, .2, 1] }}
             whileHover={{ y: -3 }} className="paper flex flex-col rounded-2xl bg-background p-5 text-left text-foreground shadow-[0_18px_50px_rgba(0,0,0,.4)] ring-1 ring-border">
             <span className="flex justify-between font-mono text-[10px] tracking-[.14em] text-muted-foreground"><span>星表 {roman(Math.floor(i / 10) + 1)}-{pad(i % 10 + 1)}</span><span>{num(p.chars)} 字</span></span>
             <b className="mt-3 font-serif text-[20px] leading-snug font-medium">{p.topic}</b>
             <p className="mt-2 line-clamp-4 flex-1 font-serif text-[13.5px] leading-[1.8] text-muted-foreground">{p.excerpt.replace(/^#.*\n/, "").replace(/[#>*|`]/g, " ").replace(/^\s*-\s*/gm, "").trim()}</p>
             <span className="mt-4 h-0.5 overflow-hidden rounded bg-border"><i className="block h-full bg-seal" style={{ width: `${Math.max(4, p.chars / max * 100)}%` }} /></span>
-          </motion.button>
+          </M.button>
         ))}
       </div>
     </div>

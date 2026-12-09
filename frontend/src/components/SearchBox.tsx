@@ -8,7 +8,7 @@ import { dot, num } from "@/lib/format"
 import { Hl } from "@/lib/hl"
 import { recent } from "@/lib/recent"
 import { go } from "@/lib/route"
-import { openPack } from "@/components/Reader"
+import { openPack } from "@/lib/reader"
 import { cn } from "@/lib/utils"
 
 function useDebounced<T>(value: T, ms: number) {

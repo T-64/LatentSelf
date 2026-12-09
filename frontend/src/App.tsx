@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { motion } from "motion/react"
+import * as m from "motion/react-m"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { StarMap } from "@/components/StarMap"
 import { TimeBar } from "@/components/TimeBar"
-import { closeReader, Reader, stepResult, useSide, useTarget } from "@/components/Reader"
+import { closeReader, stepResult, useSide, useTarget } from "@/lib/reader"
+// The reader brings Markdown, the sanitizer and charts; it loads the first time something is opened.
+const Reader = lazy(() => import("@/components/Reader"))
 import { Hero, Legend } from "@/views/Home"
 import { BrowseView, SearchView } from "@/views/Search"
 import { FeaturesView, MemoryView } from "@/views/Features"
@@ -36,7 +38,7 @@ function Masthead({ tab }: { tab: string }) {
           <a key={id} href={"#" + href} aria-current={tab === id ? "page" : undefined}
             className={cn("relative flex items-baseline gap-1.5 py-2 font-serif text-[14.5px] transition-colors", tab === id ? "text-ink" : "text-dim hover:text-soft")}>
             <i className="font-display text-[11px] text-dim not-italic max-sm:hidden">{n}</i>{t}
-            {tab === id && <motion.span layoutId="navdot" className="absolute -bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-amber shadow-[0_0_8px_var(--amber)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+            {tab === id && <m.span layoutId="navdot" className="absolute -bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-amber shadow-[0_0_8px_var(--amber)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
           </a>
         ))}
       </nav>
@@ -141,9 +143,9 @@ export default function App() {
           {target && <>
             <ResizableHandle withHandle className="pointer-events-auto w-px bg-transparent after:w-3 [&>div]:bg-hair2 hover:[&>div]:bg-amber" />
             <ResizablePanel id="reader" defaultSize="46%" minSize={380} maxSize="72%" className="pointer-events-auto">
-              <motion.div className="h-full overflow-hidden rounded-tl-2xl shadow-[-20px_0_60px_rgba(0,0,0,.5)]" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: .45, ease: [.2, .8, .2, 1] }}>
-                <Reader target={target} />
-              </motion.div>
+              <m.div className="h-full overflow-hidden rounded-tl-2xl shadow-[-20px_0_60px_rgba(0,0,0,.5)]" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: .45, ease: [.2, .8, .2, 1] }}>
+                <Suspense fallback={<div className="paper h-full bg-background" />}><Reader target={target} /></Suspense>
+              </m.div>
             </ResizablePanel>
           </>}
         </ResizablePanelGroup>
@@ -156,7 +158,7 @@ export default function App() {
           <Drawer open={!!target} onOpenChange={(o) => !o && closeReader()} swipeDirection="down">
             <DrawerContent className="paper h-[92dvh] overflow-hidden border-0 bg-background p-0">
               <DrawerTitle className="sr-only">阅读</DrawerTitle>
-              {target && <Reader target={target} />}
+              {target && <Suspense fallback={<div className="paper h-full bg-background" />}><Reader target={target} /></Suspense>}
             </DrawerContent>
           </Drawer>
         </>
