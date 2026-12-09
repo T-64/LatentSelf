@@ -12,6 +12,8 @@ from ..read_api import readonly
 from ..sources import conversation_url, turn_order
 
 HERE = Path(__file__).parent
+STATIC = HERE/"static"  # built by `npm run build` in frontend/
+TYPES = {".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".json":"application/json"}
 DEFAULT_RUN = "9b-bf16-L24-card-turn_self"
 ANSWER_CAP = 12000
 HTML_CAP = 60000
@@ -306,18 +308,17 @@ class Features:
 
 
 def make_handler(db_path, memory_root, features, sky=None, explainer=None):
-    index = (HERE/"index.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
-        def send(self, code, body, kind="application/json; charset=utf-8"):
+        def send(self, code, body, kind="application/json; charset=utf-8", cache="no-store"):
             try:
                 self.send_response(code)
                 self.send_header("Content-Type",kind)
                 self.send_header("Content-Length",str(len(body)))
-                self.send_header("Cache-Control","no-store")
+                self.send_header("Cache-Control",cache)
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
@@ -331,7 +332,17 @@ def make_handler(db_path, memory_root, features, sky=None, explainer=None):
             url = urlparse(self.path)
             q = {k:v[-1] for k,v in parse_qs(url.query).items()}
             if url.path in ("/","/index.html"):
-                return self.send(200,index,"text/html; charset=utf-8")
+                index = STATIC/"index.html"
+                if not index.is_file():
+                    return self.send(503,b"frontend not built: run npm install && npm run build in frontend/","text/plain; charset=utf-8")
+                return self.send(200,index.read_bytes(),"text/html; charset=utf-8")
+            if url.path.startswith("/assets/"):
+                # Built files only: resolve inside static/assets and refuse anything that escapes it.
+                root = (STATIC/"assets").resolve()
+                f = (root/url.path[len("/assets/"):]).resolve()
+                if not f.is_relative_to(root) or not f.is_file() or f.suffix not in TYPES:
+                    return self.send(404,b'{"error":"not found"}')
+                return self.send(200,f.read_bytes(),TYPES[f.suffix],cache="public, max-age=31536000, immutable")
             con = readonly(db_path)
             try:
                 if url.path=="/api/overview":

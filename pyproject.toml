@@ -20,4 +20,4 @@ build-backend = "setuptools.build_meta"
 include = ["latentself*"]
 
 [tool.setuptools.package-data]
-"latentself.web" = ["index.html"]
+"latentself.web" = ["static/index.html", "static/assets/*"]

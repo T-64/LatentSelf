@@ -53,6 +53,12 @@ lself web            # http://127.0.0.1:8770
 
 整句搜不到多少时（少于 12 段），会去掉「怎么、如何、我的」这类提问用字，只保留你至少打过两次的词再搜一遍，页面上列出拆出的词。输入时 `/api/peek` 用逐字比对先点亮可能的星，并给出标题、记忆包和特征的建议。第四页「原理」逐步讲数据怎么来：导出、粘贴判定、摘要、向量、PCA 和 t-SNE（浏览器里现场跑一个 360 点的小版本）、关键词路线和 RRF 融合、SAE 特征的特有程度与起名检验。页面上的数字都是打开时从数据库读的。
 
+前端在 `frontend/`：Vite + React + TypeScript，组件用 shadcn/ui（Base UI），样式用 Tailwind，并换成了星图自己的配色。用到的库：Zustand 存星图状态，TanStack Query 取数据，Motion 做动效，d3-zoom 处理星图的平移和缩放，react-resizable-panels 做可拖宽的面板，cmdk 做搜索框，react-markdown 渲染 Markdown，Recharts（shadcn Chart）画图。回答的 HTML 优先交给浏览器自带的 Sanitizer 过滤，不支持的浏览器才加载 DOMPurify。构建产物在 `latentself/web/static/`，已经提交进仓库，所以只运行 `lself web` 不需要 Node。改了前端以后：
+
+```bash
+cd frontend && npm install && npm run build   # 开发时用 npm run dev，/api 会转发到 8770
+```
+
 ### GPU 服务
 
 先运行 `scripts/server/status.sh` 记录容器、原有 Qwen 服务和显存，再按需要启停。模型文件下载到 GPU 主机的 Hugging Face 缓存。服务角色分别为 `embed`（视觉向量）、`text`（对照模型）、`rerank` 和 `llm`。独立模型服务的端口仅发布到服务器回环地址。既有 Qwen 栈也需要满足相同的绑定要求。

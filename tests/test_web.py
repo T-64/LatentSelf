@@ -11,7 +11,8 @@ from urllib.request import urlopen
 from tests.fakes import FakeLLM
 from latentself.db import connect
 from latentself.search import search
-from latentself.web.server import Features, conversation, make_handler, memory_pack, memory_packs, search_page, split_terms
+
+from latentself.web.server import STATIC, Features, conversation, make_handler, memory_pack, memory_packs, search_page, split_terms
 from latentself.web.explain import Explainer, peek, search_trace
 from latentself.web.sky import Sky, feature_stars, stars, tsne
 import numpy as np
@@ -94,6 +95,12 @@ class WebTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         base = f"http://127.0.0.1:{server.server_port}"
         self.assertIn(b"LatentSelf", urlopen(base+"/").read())
+        asset = next((STATIC/"assets").glob("*.js"))
+        self.assertEqual(urlopen(base+"/assets/"+asset.name).headers["Content-Type"],"text/javascript; charset=utf-8")
+        for bad in ("/assets/../index.html","/assets/%2e%2e/index.html","/assets/nope.js"):
+            with self.assertRaises(HTTPError) as e:
+                urlopen(base+bad)
+            self.assertEqual(e.exception.code,404)
         overview = json.load(urlopen(base+"/api/overview"))
         self.assertEqual((overview["conversations"], overview["turns"], overview["own_turns"]), (3, 4, 3))
         pack = json.load(urlopen(base+"/api/memory?topic="+quote("膝盖与运动损伤")))
