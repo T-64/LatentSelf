@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* One theme: a night sky. shadcn components read these tokens, so they inherit the page's look instead of their defaults. */
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif;
+  --font-display: "Didot", "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --font-heading: var(--font-serif);
+  --color-amber: var(--amber);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-dim: var(--dim);
+  --color-hair: var(--hair);
+  --color-hair2: var(--hair2);
+  --color-night: var(--night);
+  --color-seal: var(--seal);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --ease-out-soft: cubic-bezier(.2, .8, .2, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --night: #05060a;
+  --ink: #ece6d6;
+  --soft: #c9c2b0;
+  --dim: #8a8576;
+  --hair: rgba(236, 230, 214, .12);
+  --hair2: rgba(236, 230, 214, .2);
+  --amber: #f3c26b;
+  --seal: #b23a1e;
+  --background: var(--night);
+  --foreground: var(--ink);
+  --card: rgba(8, 10, 17, .72);
+  --card-foreground: var(--ink);
+  --popover: rgba(9, 11, 18, .96);
+  --popover-foreground: var(--ink);
+  --primary: var(--amber);
+  --primary-foreground: #1a1206;
+  --secondary: rgba(236, 230, 214, .07);
+  --secondary-foreground: var(--ink);
+  --muted: rgba(236, 230, 214, .06);
+  --muted-foreground: var(--dim);
+  --accent: rgba(236, 230, 214, .08);
+  --accent-foreground: var(--ink);
+  --destructive: #ff8a6a;
+  --border: var(--hair);
+  --input: var(--hair2);
+  --ring: rgba(243, 194, 107, .6);
+  --chart-1: var(--amber);
+  --chart-2: #8aa7d8;
+  --chart-3: #c5a3ff;
+  --chart-4: #a7e58b;
+  --chart-5: #ff8a6a;
+  --radius: .75rem;
+}
+
+/* The reading drawer is a paper notebook laid over the sky. */
+.paper {
+  color-scheme: light;
+  --background: #f2ecdf;
+  --foreground: #1d1a14;
+  --card: #f7f2e7;
+  --card-foreground: #1d1a14;
+  --popover: #f7f2e7;
+  --popover-foreground: #1d1a14;
+  --primary: var(--seal);
+  --primary-foreground: #fff;
+  --secondary: #e9e1d0;
+  --secondary-foreground: #1d1a14;
+  --muted: #e9e1d0;
+  --muted-foreground: #5b5446;
+  --accent: #e6dcc7;
+  --accent-foreground: #1d1a14;
+  --border: #dfd5c1;
+  --input: #d6cab2;
+  --ring: rgba(178, 58, 30, .45);
+  --chart-1: var(--seal);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { overflow-x: clip; }
+  body { @apply bg-background text-foreground font-sans antialiased; overscroll-behavior: none; }
+  mark { background: rgba(243, 194, 107, .28); color: inherit; border-radius: 2px; padding: 0 1px; }
+  .paper mark { background: #f1d27a; }
+  * { scrollbar-width: thin; scrollbar-color: rgba(236,230,214,.18) transparent; }
+  .paper, .paper * { scrollbar-color: rgba(29,26,20,.22) transparent; }
+  ::selection { background: rgba(243, 194, 107, .35); }
+}
+
+@layer components {
+  .eyebrow { @apply font-mono text-[10.5px] tracking-[.26em] uppercase text-dim; }
+  .glass { background: var(--card); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+  .num { font-family: var(--font-display); font-variant-numeric: lining-nums; }
+
+  /* Answer HTML and memory Markdown inside the paper drawer */
+  .prose-paper { @apply font-serif text-[15.5px] leading-[1.95] text-[#2b261d]; }
+  .prose-paper :where(p, ul, ol, blockquote, pre, table) { margin: .7em 0; }
+  .prose-paper :where(h1, h2, h3, h4) { @apply font-serif font-medium text-[#1d1a14]; margin: 1.3em 0 .5em; line-height: 1.4; }
+  .prose-paper h1 { font-size: 1.5em } .prose-paper h2 { font-size: 1.3em } .prose-paper h3 { font-size: 1.12em }
+  .prose-paper :where(ul) { list-style: disc; padding-left: 1.4em; }
+  .prose-paper :where(ol) { list-style: decimal; padding-left: 1.4em; }
+  .prose-paper blockquote { border-left: 2px solid var(--seal); padding-left: 1em; color: #5b5446; }
+  .prose-paper code { @apply font-mono text-[.86em]; background: #e9e1d0; border-radius: 4px; padding: .1em .35em; }
+  .prose-paper pre { @apply font-mono text-[12.5px]; background: #e9e1d0; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  .prose-paper pre code { background: none; padding: 0; }
+  .prose-paper table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; }
+  .prose-paper :where(th, td) { border: 1px solid #dfd5c1; padding: 5px 9px; text-align: left; }
+  .prose-paper a { color: var(--seal); text-decoration: underline; text-underline-offset: 3px; }
+  .prose-paper hr { border-color: #dfd5c1; margin: 1.5em 0; }
+}
+
+/* Motion: only on user action, opted into per rule, never a global override. */
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes fade { from { opacity: 0; } }
+.rise { @media (prefers-reduced-motion: no-preference) { animation: rise .9s var(--ease-out-soft) backwards; } }
+.fade-in { @media (prefers-reduced-motion: no-preference) { animation: fade .6s ease backwards; } }
+
+/* The explainer reveals sections with a scroll-driven timeline; decorative, so no fallback. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes reveal { from { opacity: 0; translate: 0 28px; } }
+    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  }
+}

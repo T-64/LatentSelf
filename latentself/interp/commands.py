@@ -12,11 +12,13 @@ from .label import measure
 
 def dispatch(con,out,args):
     client = Client()
+    if args.action in ("encode","baseline"):
+        con.execute("PRAGMA busy_timeout=30000")
     if args.action=="experiment":
         if args.select:
             best,run,metrics = select_saved(con)
             columns = ("model","precision","layer","formula","sample","fvu","delta_ce","dead_fraction","l0",
-                       "features_scored","detect_score","seconds","full_hours")
+                       "eligible_features","features_scored","detect_score","seconds","timed_units","full_hours","hours_3m")
             lines = ["# 读者模型和 SAE 层比较","","| "+" | ".join(columns)+" |","|"+len(columns)*"---|"]
             for group in metrics.values():
                 for item in group:
@@ -26,7 +28,7 @@ def dispatch(con,out,args):
             return dict(run=run,selected=best,path=str(path))
         if not args.model or not args.precision:
             raise ValueError("supply --model and --precision, or --select after all conditions")
-        return experiment(con,client,LocalLLM(),args.model,args.precision,args.count,stage=args.stage)
+        return experiment(con,client,LocalLLM(),args.model,args.precision,args.count,stage=args.stage,layers=args.layers)
     run_id = selected(con)
     run = con.execute("SELECT * FROM sae_run WHERE id=?",(run_id,)).fetchone()
     if not run:

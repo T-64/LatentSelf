@@ -348,7 +348,8 @@ def cmd_features(a):
     from .interp.dashboard import build
     from .interp.encode import Client
     con = _con()
-    print(json.dumps(build(con,Client(),selected(con),config.OUT,a.limit),ensure_ascii=False))
+    client = None if a.offline else Client()
+    print(json.dumps(build(con,client,selected(con),config.OUT,a.limit),ensure_ascii=False))
 
 
 def cmd_catalog(a):
@@ -469,6 +470,7 @@ def main(argv=None):
     s = sub.add_parser("features",help="render the private static feature dashboard")
     s.add_argument("action",choices=("build-dashboard",))
     s.add_argument("--limit",type=int)
+    s.add_argument("--offline",action="store_true",help="skip the GPU reader: plain excerpts, no token highlights")
     s.set_defaults(f=cmd_features)
     s = sub.add_parser("interp",help="compare readers and encode selected sparse features")
     steps = s.add_subparsers(dest="action",required=True)
@@ -476,6 +478,7 @@ def main(argv=None):
     experiment.add_argument("--model",choices=("9b","27b"))
     experiment.add_argument("--precision",choices=("bf16","bf16-offload","int8"))
     experiment.add_argument("--count",type=int,default=2000)
+    experiment.add_argument("--layers", type=int, nargs="+", help="reader layers for a screen or confirmation")
     experiment.add_argument("--select",action="store_true")
     encoder = steps.add_parser("encode")
     encoder.add_argument("--answers",action="store_true")
@@ -507,6 +510,10 @@ def main(argv=None):
     s.set_defaults(f=cmd_write)
     from .mcp_server import main as mcp_main
     sub.add_parser("mcp",help="serve local read-only tools over stdio").set_defaults(f=lambda _:mcp_main())
+    s = sub.add_parser("web",help="open the local read-only web app (search, memory, features)")
+    s.add_argument("--port",type=int,default=8770)
+    s.add_argument("--run",default="9b-bf16-L24-card-turn_self",help="SAE run shown on the features page")
+    s.set_defaults(f=lambda a:__import__("latentself.web.server",fromlist=["serve"]).serve(a.port,run=a.run))
     s = sub.add_parser("titles",help="summarize new or changed conversations")
     s.add_argument("--limit",type=int)
     s.set_defaults(f=cmd_titles)

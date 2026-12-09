@@ -127,14 +127,22 @@ def extract(con,llm,limit=None,emit=print,workers=1):
             pending.append((cid,turns,digest))
     with ThreadPoolExecutor(max(1,workers)) as pool:
         futures = {pool.submit(conversation_facts,llm,turns):(cid,digest) for cid,turns,digest in pending}
-        for future in as_completed(futures):
-            cid,digest = futures[future]
+        completed = as_completed(futures)
+        while futures:
+            future = next(completed)
+            cid,digest = futures.pop(future)
+            if future.cancelled():
+                continue
             try:
                 facts,counts = future.result()
             except InferenceUnavailable as exc:
-                stats["interrupted"] = str(exc)
-                pool.shutdown(cancel_futures=True)
-                break
+                if "interrupted" not in stats:
+                    stats["interrupted"] = str(exc)
+                    pool.shutdown(wait=True,cancel_futures=True)
+                    # Running calls have now finished. Save their results even if
+                    # as_completed delivered the outage before an earlier success.
+                    completed = iter(tuple(futures))
+                continue
             except (ValueError,KeyError,TypeError,AttributeError,OSError) as exc:
                 stats["failures"].append({"conv_id":cid,"error":str(exc)})
                 stats["failed"] += 1

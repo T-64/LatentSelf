@@ -43,6 +43,22 @@ lself search '检索主题' --strict --images --since 2025-01 --until 2025-12 --
 
 默认检索提问及附件、Canvas 内容，`--answers` 同时检索回答。结果中的 `counts` 记录候选截断，`omitted_snippets` 记录每个对话省略的摘录数。模型离线时输出会说明降级原因。JSON 中的 `mode=unjudged` 表示候选仍待相关性判断。
 
+### 本机网页
+
+```bash
+lself web            # http://127.0.0.1:8770
+```
+
+页面是一张星图：每段对话是一颗星，位置来自已存的轮次向量（每段对话取各轮均值，PCA 后用 numpy 版 t-SNE 摆到平面上，约 20 秒，结果缓存在数据库旁的 `web/sky.json`，对话集合变了才重算），颜色是摘要给的主题。三部分：搜索对话（命中的星编号点亮）、SAE 特征（每个特征画成连接它最强对话的星座）和 AI 整理的记忆包（`$LATENTSELF_MEMORY/<主题>/MEMORY.md`，默认 `~/t`）。底部的时间轴可以拖回过去。只监听回环地址，只读打开数据库。「只看我说的话」会排除粘贴的内容和回答。「最新」只保留原文里出现查询词的对话，按最后一次发言排序。回答按存档的 HTML 显示，先在浏览器里过滤成白名单标签再显示。
+
+整句搜不到多少时（少于 12 段），会去掉「怎么、如何、我的」这类提问用字，只保留你至少打过两次的词再搜一遍，页面上列出拆出的词。输入时 `/api/peek` 用逐字比对先点亮可能的星，并给出标题、记忆包和特征的建议。第四页「原理」逐步讲数据怎么来：导出、粘贴判定、摘要、向量、PCA 和 t-SNE（浏览器里现场跑一个 360 点的小版本）、关键词路线和 RRF 融合、SAE 特征的特有程度与起名检验。页面上的数字都是打开时从数据库读的。
+
+前端在 `frontend/`：Vite + React + TypeScript，组件用 shadcn/ui（Base UI），样式用 Tailwind，并换成了星图自己的配色。用到的库：Zustand 存星图状态，TanStack Query 取数据，Motion 做动效，d3-zoom 处理星图的平移和缩放，react-resizable-panels 做可拖宽的面板，cmdk 做搜索框，react-markdown 渲染 Markdown，Recharts（shadcn Chart）画图。回答的 HTML 优先交给浏览器自带的 Sanitizer 过滤，不支持的浏览器才加载 DOMPurify。构建产物在 `latentself/web/static/`，已经提交进仓库，所以只运行 `lself web` 不需要 Node。改了前端以后：
+
+```bash
+cd frontend && npm install && npm run build   # 开发时用 npm run dev，/api 会转发到 8770
+```
+
 ### GPU 服务
 
 先运行 `scripts/server/status.sh` 记录容器、原有 Qwen 服务和显存，再按需要启停。模型文件下载到 GPU 主机的 Hugging Face 缓存。服务角色分别为 `embed`（视觉向量）、`text`（对照模型）、`rerank` 和 `llm`。独立模型服务的端口仅发布到服务器回环地址。既有 Qwen 栈也需要满足相同的绑定要求。
@@ -119,6 +135,8 @@ lself write "一段经历" --continue
 ### 可解释特征与话题
 
 服务器端运行 `bash scripts/server/fetch-readers.sh` 缓存固定版本的 9B、27B 读者和实验层。可从 Mac 执行 `ssh server 'bash -s' < scripts/server/fetch-readers.sh`。读者监听服务器回环端口 8003；同端口的文本向量服务须先停止。把 `LATENTSELF_READER_URL` 指向 SSH 转发的本机地址。
+
+长时间编码时，把 `LATENTSELF_SSH_HOST` 设为大流量传输用的 SSH 主机，在一个终端运行 `scripts/server/reader-tunnel.sh 18003`，并在运行 CLI 的终端设置 `LATENTSELF_READER_URL=http://127.0.0.1:18003`。隧道中断后会自动重连，reader 请求会退避重试。重试耗尽时，可在连接恢复后再次运行同一条编码命令；已完成且输入指纹相同的单元会跳过。
 
 ```bash
 lself units --sample-paste 100

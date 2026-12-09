@@ -1,6 +1,8 @@
 """Stream the public, ungated WildChat corpus on the inference server."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
+from itertools import batched
 import json
 import os
 from pathlib import Path
@@ -76,25 +78,29 @@ def prepare(path,count,seed,revision=None):
 
 def import_activations(con,client,run_id):
     from .encode import standardize,store_unit
-    from ..backends import post
     run = con.execute("SELECT * FROM sae_run WHERE id=?",(run_id,)).fetchone()
     if not run or run["unit_kind"]!="baseline":
         raise ValueError("select a baseline run")
-    listing = post(client.url+"/baseline",{"list":True})["results"]
-    success = skipped = 0
-    for item in listing:
-        uid,digest = item["id"],item["hash"]
-        if con.execute("SELECT 1 FROM sae_unit WHERE run_id=? AND unit_id=? AND input_hash=?",(run_id,uid,digest)).fetchone():
-            skipped += 1
-            continue
-        formula = json.loads(run["notes"])["formula"]
-        data = post(client.url+"/baseline",dict(id=uid,layer=run["layer"],formula=formula),timeout=600)["results"]
-        if data["formula"]!=formula or any(data[k]!=run[k] for k in ("reader","sae_repo","precision")):
-            raise ValueError("baseline reader differs from selected run")
-        store_unit(con,run_id,uid,digest,data)
-        with con:
-            con.execute("INSERT OR REPLACE INTO baseline_unit VALUES (?,?,?)",(uid,item["source"],data["n_tokens"]))
-        success += 1
+    listing = client.request("/baseline",{"list":True})
+    if len({item["id"] for item in listing}) != len(listing):
+        raise ValueError("duplicate public baseline IDs")
+    saved = dict(con.execute("""SELECT u.unit_id,u.input_hash FROM sae_unit u JOIN baseline_unit b
+        ON b.id=u.unit_id AND b.n_tokens=u.n_tokens WHERE u.run_id=?""",(run_id,)))
+    pending = [item for item in listing if saved.get(item["id"]) != item["hash"]]
+    skipped = len(listing)-len(pending)
+    formula = json.loads(run["notes"])["formula"]
+    def request(item):
+        return client.request("/baseline",dict(id=item["id"],layer=run["layer"],formula=formula))
+    success = 0
+    # Keep the serial reader busy during SSH round trips. Only this thread writes SQLite.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for batch in batched(pending,32):
+            for item,data in zip(batch,pool.map(request,batch),strict=True):
+                if data["formula"]!=formula or any(data[k]!=run[k] for k in ("reader","sae_repo","precision")):
+                    raise ValueError("baseline reader differs from selected run")
+                store_unit(con,run_id,item["id"],item["hash"],data,baseline_source=item["source"])
+                success += 1
+            print(f"baseline {skipped+success}/{len(listing)}", flush=True)
     return dict(success=success,skipped=skipped,normalization=standardize(con,run_id))
 
 
