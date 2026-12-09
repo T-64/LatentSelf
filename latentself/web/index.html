@@ -43,7 +43,6 @@ nav.tabs a{position:relative;text-decoration:none;color:var(--dim);font:13px var
 nav.tabs a i{font:13px var(--didot);font-style:normal;letter-spacing:0;margin-right:9px;opacity:.7}
 nav.tabs a:hover{color:var(--soft)}
 nav.tabs a.on{color:var(--ink)}
-nav.tabs a.on::after{content:"";position:absolute;left:calc(50% + 8px);bottom:-3px;width:4px;height:4px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px 2px rgba(243,194,107,.7)}
 
 /* hero */
 #hero{position:fixed;left:clamp(22px,5.5vw,84px);bottom:clamp(140px,19vh,200px);z-index:4;max-width:640px;pointer-events:none;transition:opacity .6s var(--ease),transform .6s var(--ease)}
@@ -237,6 +236,159 @@ details summary{cursor:pointer;color:var(--paper-soft);font:12px var(--mono);let
 .quote .m i{display:inline-block;height:4px;background:var(--seal);border-radius:2px;vertical-align:2px;margin-left:8px;opacity:.75}
 .dsk{height:22px;border-radius:6px;background:#0000000c;margin:12px 0}
 
+/* boot */
+#boot{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:var(--night);transition:opacity 1.1s var(--ease),visibility 0s 1.1s}
+#boot.done{opacity:0;visibility:hidden}
+#boot .in{text-align:center}
+#boot b{display:block;font:italic 400 46px/1 var(--didot);animation:rise 1.2s var(--ease) both}
+#boot p{font:10.5px var(--mono);letter-spacing:.32em;color:var(--dim);margin:16px 0 20px;animation:rise 1.2s .15s var(--ease) both}
+#boot i{display:block;width:180px;height:1px;background:var(--hair);margin:0 auto;position:relative;overflow:hidden}
+#boot i::after{content:"";position:absolute;inset:0;width:40%;background:var(--amber);box-shadow:0 0 10px var(--amber);animation:bootbar 1.5s var(--ease) infinite}
+@keyframes bootbar{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+
+/* custom cursor (fine pointers only) */
+#cursor{position:fixed;left:0;top:0;z-index:8;width:30px;height:30px;margin:-15px 0 0 -15px;pointer-events:none;border:1px solid rgba(236,230,214,.5);border-radius:50%;
+  opacity:0;transition:width .35s var(--ease),height .35s var(--ease),margin .35s var(--ease),border-color .3s,opacity .3s}
+#cursor::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;background:var(--ink);border-radius:50%}
+#cursor.on{opacity:1}
+#cursor.lock{width:44px;height:44px;margin:-22px 0 0 -22px;border-color:var(--amber)}
+#cursor.drag{width:16px;height:16px;margin:-8px 0 0 -8px;border-color:var(--ink)}
+canvas#sky.custom,canvas#sky.custom.point,canvas#sky.custom.grab{cursor:none}
+
+/* nav dot */
+nav.tabs{position:relative}
+#navdot{position:absolute;bottom:-3px;left:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px 2px rgba(243,194,107,.7);transition:left .7s var(--ease),opacity .4s}
+
+/* live search */
+form.scope{position:relative;z-index:20}
+#hero:has(.sug.on) #recent,#hero:has(.sug.on) .links{opacity:.08;transition:opacity .3s}
+.sug{max-height:min(60vh,440px);overflow:auto}
+.sug{position:absolute;left:-10px;right:-10px;top:calc(100% + 10px);z-index:30;padding:8px;border-radius:16px;background:rgba(9,11,18,.95);border:1px solid var(--hair2);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 60px -20px #000c;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s,transform .3s var(--ease)}
+.sug.on{opacity:1;transform:none;pointer-events:auto}
+.sug .h{font:10px var(--mono);letter-spacing:.26em;color:var(--dim);padding:10px 12px 4px;text-transform:uppercase}
+.sug button{display:flex;gap:12px;align-items:baseline;width:100%;padding:8px 12px;border-radius:10px;font:14.5px/1.45 var(--serif);color:var(--soft);text-align:left}
+.sug button.sel,.sug button:hover{background:rgba(236,230,214,.07);color:var(--ink)}
+.sug button .ic{flex:none;width:14px;font:11px var(--mono);color:var(--amber);text-align:center}
+.sug button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug small{flex:none;font:10.5px var(--mono);color:var(--dim)}
+.sug kbd{margin-left:auto}
+.peekline{min-height:1.7em;margin-top:12px;font:11px var(--mono);letter-spacing:.1em;color:var(--dim);transition:opacity .3s}
+.peekline b{color:var(--amber);font-weight:400}
+.scan{display:flex;align-items:center;gap:12px;padding:16px 14px 6px;color:var(--dim);font:11px var(--mono);letter-spacing:.14em}
+.scan i{width:14px;height:14px;border-radius:50%;border:1px solid var(--amber);border-top-color:transparent;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px 4px}
+.kinds button{display:flex;align-items:center;gap:7px;font:11.5px var(--sans);color:var(--dim);border:1px solid var(--hair);border-radius:99px;padding:3px 10px 3px 8px;transition:all .25s}
+.kinds button:hover{color:var(--ink)}
+.kinds button.on{color:var(--ink);border-color:var(--hair2);background:rgba(236,230,214,.07)}
+.kinds button.off{opacity:.4}
+.kinds small{font:10px var(--mono)}
+.split{margin:12px 14px 0;font:12.5px/1.8 var(--sans);color:var(--dim)}
+.split button{color:var(--amber);border-bottom:1px dashed rgba(243,194,107,.5);margin:0 2px}
+.badge{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:10px var(--mono);letter-spacing:.12em;color:var(--dim);border:1px solid var(--hair);border-radius:99px;padding:1px 9px;cursor:help;vertical-align:1px}
+.badge::before{content:"";width:5px;height:5px;border-radius:50%;background:#e3a24f}
+.obs .no{transition:color .2s}
+.obs.hot .no{color:#fff}
+.pill:active,.kinds button:active,#play:active{transform:scale(.96)}
+.swap{animation:swap .7s var(--ease)}
+@keyframes swap{from{opacity:0;transform:translateY(12px);filter:blur(4px)}}
+
+/* drawer navigation */
+.dnav{display:flex;gap:6px;align-items:center}
+.dnav button{width:30px;height:30px;border-radius:50%;border:1px solid var(--paper-line);color:var(--paper-soft);display:grid;place-items:center;font:13px var(--mono);transition:all .2s}
+.dnav button:disabled{opacity:.28;cursor:default}
+.dnav button:not(:disabled):hover{border-color:var(--seal);color:var(--seal)}
+.dnav span{font:10.5px var(--mono);color:var(--paper-soft);letter-spacing:.08em;min-width:3.4em;text-align:center}
+.hitbar{position:sticky;top:-34px;z-index:2;display:flex;align-items:center;gap:10px;margin:-34px -52px 22px -58px;padding:10px 52px 10px 58px;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--paper-line);font:10.5px var(--mono);letter-spacing:.12em;color:var(--paper-soft)}
+.hitbar b{color:var(--seal);font-weight:400}
+.hitbar button{font:10.5px var(--mono);letter-spacing:.1em;color:var(--paper-soft);border:1px solid var(--paper-line);border-radius:99px;padding:2px 10px}
+.hitbar button:hover{color:var(--seal);border-color:var(--seal)}
+.turn.cur::before{box-shadow:0 0 0 4px #b23a1e33}
+.db>*{animation:fade .7s var(--ease) backwards}
+.db>*:nth-child(2){animation-delay:.05s}.db>*:nth-child(3){animation-delay:.1s}.db>*:nth-child(4){animation-delay:.15s}.db>*:nth-child(5){animation-delay:.2s}.db>*:nth-child(n+6){animation-delay:.25s}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:136px;z-index:45;transform:translate(-50%,12px);opacity:0;padding:9px 18px;border-radius:99px;background:rgba(9,11,18,.94);border:1px solid var(--hair2);
+  font:12.5px var(--sans);letter-spacing:.05em;color:var(--soft);transition:opacity .35s,transform .45s var(--ease);pointer-events:none;max-width:calc(100vw - 32px)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* light curve hover */
+.curve .hov{position:absolute;top:-24px;transform:translateX(-50%);font:10px var(--mono);color:var(--ink);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;background:rgba(9,11,18,.9);border:1px solid var(--hair);border-radius:6px;padding:2px 7px}
+.curve:hover .hov.on{opacity:1}
+
+/* IV. how it is made */
+#how{position:fixed;z-index:4;inset:0;overflow:auto;opacity:0;pointer-events:none;transition:opacity .6s;padding:112px clamp(18px,7vw,120px) 140px;scrollbar-width:thin;scrollbar-color:#ffffff22 transparent}
+#how.open{opacity:1;pointer-events:auto}
+#how{-webkit-mask-image:linear-gradient(transparent 58px,#000 76px);mask-image:linear-gradient(transparent 58px,#000 76px)}
+.how{max-width:940px}
+.how .lead h2{font:300 clamp(40px,5.8vw,80px)/1.05 var(--serif);margin:16px 0 20px;letter-spacing:.02em}
+.how .lead p{font:300 17px/1.95 var(--serif);color:var(--soft);max-width:34em;margin:0}
+.steps{display:grid;grid-template-columns:repeat(9,1fr);margin:40px 0 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);position:sticky;top:76px;z-index:3;background:rgba(5,6,10,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.steps button{padding:12px 10px 10px;text-align:left;border-right:1px solid var(--hair);transition:background .3s}
+.steps button:last-child{border-right:0}
+.steps button i{display:block;font:12px var(--didot);font-style:normal;color:var(--amber);margin-bottom:2px}
+.steps button span{font:13px var(--serif);color:var(--soft)}
+.steps button:hover{background:rgba(236,230,214,.045)}
+.steps button.on{background:rgba(243,194,107,.08)}
+section.st{padding:96px 0 10px}
+section.st>header{display:grid;grid-template-columns:auto 1fr;gap:6px 24px;align-items:end;margin-bottom:26px}
+section.st>header i{grid-row:1/3;font:400 84px/.78 var(--didot);color:rgba(243,194,107,.9);font-style:normal}
+section.st>header p{margin:0;font:10.5px var(--mono);letter-spacing:.26em;color:var(--dim);text-transform:uppercase}
+section.st h3{margin:0;font:400 32px/1.25 var(--serif);letter-spacing:.02em}
+.st .txt{font:300 16.5px/2 var(--serif);color:var(--soft);max-width:38em;margin:0 0 6px}
+.st .txt b{color:var(--ink);font-weight:400}
+.st .txt em{font-style:normal;color:var(--amber)}
+.fig{margin:28px 0;padding:24px;border:1px solid var(--hair);border-radius:18px;background:rgba(8,10,17,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.fig figcaption{font:10.5px/1.8 var(--mono);letter-spacing:.14em;color:var(--dim);margin-top:16px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--hair);border:1px solid var(--hair);border-radius:16px;overflow:hidden;margin:26px 0}
+.nums div{background:rgba(8,10,17,.85);padding:18px 18px 14px}
+.nums b{display:block;font:400 34px/1.05 var(--didot);color:var(--ink);font-variant-numeric:lining-nums}
+.nums span{font:10.5px var(--mono);letter-spacing:.1em;color:var(--dim)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:24px 0}
+.rule{border:1px solid var(--hair);border-radius:14px;padding:18px;font:13.5px/1.8 var(--sans);color:var(--soft);background:rgba(8,10,17,.5)}
+.rule b{display:block;font:500 15.5px var(--serif);color:var(--ink);margin-bottom:6px}
+.rule code{font:12px var(--mono);color:var(--amber)}
+.bars .row{display:grid;grid-template-columns:110px 1fr 60px;gap:14px;align-items:center;font:13.5px var(--serif);color:var(--soft);padding:4px 0}
+.bars .row i{height:7px;border-radius:4px;background:var(--c,var(--amber));box-shadow:0 0 10px -2px var(--c,var(--amber));transform-origin:left;transform:scaleX(0);transition:transform 1.3s var(--ease)}
+.in .bars .row i{transform:scaleX(1)}
+.bars small{font:11px var(--mono);color:var(--dim);text-align:right}
+.quoteline{font:22px/1.6 var(--serif);color:var(--ink);border-left:2px solid var(--amber);padding:2px 0 2px 20px;margin:20px 0}
+.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:12px var(--mono);color:var(--soft);margin:18px 0}
+.flow span{border:1px solid var(--hair2);border-radius:9px;padding:8px 11px;background:rgba(8,10,17,.6)}
+.flow em{color:var(--amber);font-style:normal}
+.code{width:100%;height:110px;display:block;border-radius:8px;cursor:crosshair}
+.codeinfo{display:flex;justify-content:space-between;gap:12px;font:11px var(--mono);color:var(--dim);margin-top:10px;letter-spacing:.06em}
+.codeinfo b{color:var(--ink);font-weight:400}
+.near .row{grid-template-columns:1fr 160px 56px}
+.near .row.far{margin-top:12px;padding-top:12px;border-top:1px dashed var(--hair)}
+.tsne{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.tsne canvas{width:100%;aspect-ratio:1;display:block;border-radius:12px;background:radial-gradient(circle at 50% 45%,#0d1222,#05060a)}
+.tsne h6{margin:0 0 8px;font:10.5px var(--mono);letter-spacing:.2em;color:var(--dim);font-weight:400}
+.ctl{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;font:11px var(--mono);color:var(--dim);letter-spacing:.06em}
+.ctl b{color:var(--ink);font-weight:400}
+.ctl button{color:var(--ink);border:1px solid var(--hair2);border-radius:99px;padding:5px 14px;font:11.5px var(--sans);letter-spacing:.06em}
+.ctl button:hover{border-color:var(--amber);color:var(--amber)}
+.ctl input[type=range]{accent-color:var(--amber);width:140px}
+.dots{display:grid;grid-template-columns:72px repeat(20,1fr);gap:5px;align-items:center;max-width:620px;font:10px var(--mono);color:var(--dim);letter-spacing:.08em}
+.dots i{aspect-ratio:1;border-radius:50%;border:1px solid var(--hair2)}
+.dots i.a{background:var(--amber);border-color:var(--amber);box-shadow:0 0 8px -1px var(--amber)}
+.dots i.x{outline:1px solid #ff8a6a;outline-offset:2px}
+table.t{width:100%;border-collapse:collapse;font:13px var(--sans);color:var(--soft)}
+table.t th{font:10px var(--mono);letter-spacing:.14em;color:var(--dim);text-align:left;font-weight:400;padding:8px;border-bottom:1px solid var(--hair)}
+table.t td{padding:10px 8px;border-bottom:1px solid var(--hair);vertical-align:top}
+table.t td.n,table.t th.n{font:12px var(--mono);text-align:right;color:var(--ink)}
+table.t td.n.dim{color:var(--dim)}
+table.t tr{cursor:default}
+table.t tbody tr:hover{background:rgba(236,230,214,.03)}
+.formula{font:13.5px/2 var(--mono);color:var(--ink);background:rgba(0,0,0,.25);border:1px solid var(--hair);border-radius:12px;padding:14px 18px;overflow-x:auto;white-space:nowrap}
+.formula em{font-style:normal;color:var(--amber)}
+.tri{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tri span{font:13px var(--mono);color:var(--amber);border:1px solid rgba(243,194,107,.35);border-radius:7px;padding:3px 9px;animation:fade .5s var(--ease) backwards}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity 1.1s var(--ease),transform 1.1s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+.how .scope{max-width:420px}
+
 /* small screens */
 @media (max-width:760px){
   .mast{padding:16px 18px}
@@ -267,6 +419,21 @@ details summary{cursor:pointer;color:var(--paper-soft);font:12px var(--mono);let
   .dh{padding:14px 16px 12px 26px}
   .kv{grid-template-columns:repeat(2,1fr)}
   #plates{top:70px}
+  nav.tabs{gap:13px}
+  nav.tabs a{letter-spacing:.06em;font-size:12px}
+  #how{padding:80px 18px 120px}
+  .steps{position:static;grid-template-columns:repeat(3,1fr)}
+  .steps button{border-bottom:1px solid var(--hair)}
+  .tsne{grid-template-columns:1fr}
+  section.st{padding-top:70px}
+  section.st>header i{font-size:58px}
+  section.st h3{font-size:25px}
+  .dots{grid-template-columns:52px repeat(20,1fr);gap:3px}
+  .hitbar{margin:-24px -22px 18px -30px;padding:10px 22px 10px 30px;top:-24px}
+  .near .row{grid-template-columns:1fr 70px 48px}
+  .bars .row{grid-template-columns:84px 1fr 48px}
+  .fig{padding:16px}
+  #toast{bottom:24px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
@@ -281,6 +448,8 @@ details summary{cursor:pointer;color:var(--paper-soft);font:12px var(--mono);let
     <a href="#/" data-tab="sky"><i>I</i>星空</a>
     <a href="#/features" data-tab="features"><i>II</i>星座</a>
     <a href="#/memory" data-tab="memory"><i>III</i>星表</a>
+    <a href="#/how" data-tab="how"><i>IV</i>原理</a>
+    <span id="navdot"></span>
   </nav>
 </header>
 
@@ -288,15 +457,19 @@ details summary{cursor:pointer;color:var(--paper-soft);font:12px var(--mono);let
 <aside id="panel" aria-live="polite"><button class="handle" id="handle" aria-label="展开或收起"></button><div class="ph" id="ph"></div><div class="pl" id="pl"></div></aside>
 <div id="legend" class="gone"></div>
 <div id="plates"></div>
+<div id="how"></div>
 <footer id="time">
   <button id="play" aria-label="重放星空的形成"><svg width="12" height="14" viewBox="0 0 12 14"><path d="M1 1l10 6-10 6z" fill="currentColor"/></svg></button>
-  <div class="curve" id="curve"><span class="cap">光变曲线 · 每月新开的对话 · 拖动回到过去</span><svg id="curveSvg"></svg></div>
+  <div class="curve" id="curve"><span class="hov" id="hov"></span><span class="cap">光变曲线 · 每月新开的对话 · 拖动回到过去</span><svg id="curveSvg"></svg></div>
   <div class="readout" id="readout">RA <b>—</b><br>DEC <b>—</b><br>× <b>1.0</b></div>
 </footer>
 <div id="tip"></div>
+<div id="cursor"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="boot"><div class="in"><b>LatentSelf</b><p>正在校准星图</p><i></i></div></div>
 <div id="scrim"></div>
 <aside id="drawer" aria-label="阅读">
-  <div class="dh"><span class="k" id="dkind"></span><a id="dout" target="_blank" rel="noopener" hidden>原对话 ↗</a><button id="close" aria-label="关闭">×</button></div>
+  <div class="dh"><span class="k" id="dkind"></span><span class="dnav" id="dnav"></span><a id="dout" target="_blank" rel="noopener" hidden>原对话 ↗</a><button id="close" aria-label="关闭">×</button></div>
   <div class="db" id="dbody"></div>
 </aside>
 
@@ -304,7 +477,9 @@ details summary{cursor:pointer;color:var(--paper-soft);font:12px var(--mono);let
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-function hl(text,q){const t=esc(text);if(!q)return t;const e=esc(q);return t.replace(new RegExp(reEsc(e),"g"),m=>`<mark>${m}</mark>`)}
+function qre(q,f=x=>x){const ws=[].concat(q||[]).filter(Boolean).map(f).sort((a,b)=>b.length-a.length);return ws.length?new RegExp(ws.map(reEsc).join("|"),"g"):null}
+function hl(text,q){const t=esc(text),re=qre(q,esc);return re?t.replace(re,m=>`<mark>${m}</mark>`):t}
+const SPLIT=new Map(),words=q=>q?[q,...(SPLIT.get(q)||[])]:null;
 const num=n=>Number(n||0).toLocaleString("en-US");
 const pad=(n,w=2)=>String(n).padStart(w,"0");
 function dot(ts){if(!ts)return"—";return ts.slice(0,10).replace(/-/g,".")}
@@ -330,7 +505,7 @@ function inline(s){
 }
 function md(src,q){
   const lines=esc(src).split("\n");let out=[],i=0;
-  const H=s=>q?s.replace(new RegExp(reEsc(esc(q)),"g"),m=>`<mark>${m}</mark>`):s;
+  const RE=qre(q,esc),H=s=>RE?s.replace(RE,m=>`<mark>${m}</mark>`):s;
   while(i<lines.length){
     let l=lines[i],m;
     if(/^```/.test(l)){let b=[];i++;while(i<lines.length&&!/^```/.test(lines[i]))b.push(lines[i++]);i++;out.push(`<pre><code>${b.join("\n")}</code></pre>`);continue}
@@ -354,10 +529,10 @@ function md(src,q){
 const KEEP=new Set("P BR STRONG B EM I U S UL OL LI H1 H2 H3 H4 H5 H6 TABLE THEAD TBODY TR TH TD BLOCKQUOTE CODE PRE HR SUP SUB A SPAN DIV".split(" "));
 function clean(html,q){
   const doc=new DOMParser().parseFromString(html,"text/html"),out=document.createElement("div");out.className="md";
-  const re=q?new RegExp(reEsc(q),"g"):null;
+  const re=qre(q);
   const walk=(src,dst)=>{for(const n of src.childNodes){
     if(n.nodeType===3){
-      if(!re||!n.data.includes(q)){dst.append(n.data);continue}
+      if(!re||!(re.lastIndex=0,re.test(n.data))){dst.append(n.data);continue}re.lastIndex=0;
       let last=0;n.data.replace(re,(m,at)=>{dst.append(n.data.slice(last,at));const k=document.createElement("mark");k.textContent=m;dst.append(k);last=at+m.length});dst.append(n.data.slice(last));continue}
     if(n.nodeType!==1)continue;
     const tag=n.tagName;if(tag==="SCRIPT"||tag==="STYLE")continue;
@@ -442,7 +617,7 @@ async function loadSky(){
   for(let i=0;;i++){
     d=await api("/api/sky",true).catch(e=>({pending:true,error:String(e)}));
     if(!d.pending)break;
-    setHeroStatus(i<2?"正在校准星图…":"第一次要计算每颗星的位置，大约半分钟");
+    const msg=i<2?"正在校准星图…":"第一次要计算每颗星的位置，大约半分钟";setHeroStatus(msg);$("#boot p").textContent=msg;
     await new Promise(r=>setTimeout(r,2000));
   }
   S.stars=d.stars.map(([id,x,y,first,last,n,kind,title],i)=>({i,id,x,y,first,last,n,kind,title,
@@ -460,7 +635,7 @@ async function loadSky(){
   }).sort((p,q)=>q.n-p.n);
   const months=new Map();S.stars.forEach(s=>{const m=s.first.slice(0,7);months.set(m,(months.get(m)||0)+1)});
   S.months=[...months].sort().map(([m,n])=>({m,n,t:Date.parse(m+"-01")}));
-  S.ready=true;if(!fitPts)fitAll(true);drawCurve();renderLegend();
+  S.ready=true;if(!fitPts)fitAll(true);drawCurve();renderLegend();$("#boot").classList.add("done");
   return S;
 }
 const SKY=loadSky();
@@ -479,7 +654,7 @@ function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000||0);last=now;
   if(document.hidden)return;
-  step(dt);draw(now/1000);
+  step(dt);draw(now/1000);stepCursor();
 }
 function draw(time){
   X.setTransform(DPR,0,0,DPR,0,0);X.globalCompositeOperation="source-over";X.globalAlpha=1;
@@ -549,6 +724,13 @@ function draw(time){
   if(!hasEmph&&S.tMax===Infinity&&!S.showFeats){
     X.strokeStyle="rgba(243,194,107,.8)";X.lineWidth=1;
     for(const s of S.stars){if(!s.nova)continue;const ph=(time*.35+s.ph)%1;X.globalAlpha=(1-ph)*(1-ph)*.55*dimF;X.beginPath();X.arc(sx(s.x),sy(s.y),3+ph*20,0,6.283);X.stroke()}
+  }
+  /* search hits answer in rank order */
+  if(S.pulse&&!REDUCED){
+    let live=false;X.strokeStyle="#f3c26b";X.lineWidth=1;
+    for(const [i,r] of S.pulse){const ph=time-S.pulseT-r*.045;if(ph>1.2)continue;live=true;if(ph<0)continue;
+      const s=S.stars[i];X.globalAlpha=Math.pow(1-ph/1.2,2)*.8*dimF;X.beginPath();X.arc(sx(s.x),sy(s.y),2+easeOut(ph/1.2)*28,0,6.283);X.stroke()}
+    if(!live)S.pulse=null;
   }
   /* features as golden crosses */
   if(S.showFeats&&S.feats.length){
@@ -713,25 +895,142 @@ function play(ms=4200){
 }
 $("#play").addEventListener("click",()=>play());
 
+/* ---------- feedback: pulse, cursor, toast, curve hover ---------- */
+function pulse(idx){S.pulse=idx.map((i,r)=>[i,r]);S.pulseT=performance.now()/1000}
+const FINE=matchMedia("(pointer:fine)").matches&&!REDUCED,cur=$("#cursor"),curP={x:-99,y:-99};
+if(FINE)C.classList.add("custom");
+function stepCursor(){
+  if(!FINE)return;
+  let tx=mouse.x,ty=mouse.y,lock=false;
+  if(S.hover>=0&&S.stars[S.hover]){const s=S.stars[S.hover];tx=sx(s.x);ty=sy(s.y);lock=true}
+  else if(S.featHover>=0){const f=S.featById.get(S.featHover);if(f&&f.x!=null){tx=sx(f.x);ty=sy(f.y);lock=true}}
+  const k=curP.x<0?1:.3;curP.x+=(tx-curP.x)*k;curP.y+=(ty-curP.y)*k;
+  cur.style.transform=`translate(${curP.x.toFixed(1)}px,${curP.y.toFixed(1)}px)`;
+  cur.classList.toggle("on",mouse.in);cur.classList.toggle("lock",lock);cur.classList.toggle("drag",C.classList.contains("grab"));
+}
+let toastT=0;
+function toast(msg,ms=3200){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),ms)}
+window.addEventListener("unhandledrejection",e=>toast("出了点问题："+(e.reason?.message||e.reason)));
+$("#curve").addEventListener("pointermove",e=>{
+  if(!S.months.length)return;const r=$("#curve").getBoundingClientRect(),[t0,t1]=curveSpan(),t=t0+(e.clientX-r.left)/r.width*(t1-t0);
+  const m=S.months.filter(m=>m.t<=t).at(-1),h=$("#hov");if(!m){h.classList.remove("on");return}
+  const hit=matchMonths?.get(m.m);
+  h.textContent=`${m.m.replace("-",".")} · ${m.n} 段${hit?` · 命中 ${hit}`:""}`;h.style.left=(e.clientX-r.left)+"px";h.classList.add("on");
+});
+$("#curve").addEventListener("pointerleave",()=>$("#hov").classList.remove("on"));
+
+/* ---------- live search ---------- */
+const RKEY="latentself.recent";
+const recent=()=>{try{return JSON.parse(localStorage.getItem(RKEY))||[]}catch{return[]}};
+function remember(q){try{localStorage.setItem(RKEY,JSON.stringify([q,...recent().filter(x=>x!==q)].slice(0,6)))}catch{}}
+function liveSearch(form,input,{sky=false,submit}){
+  const box=document.createElement("div");box.className="sug";box.setAttribute("role","listbox");form.appendChild(box);
+  let items=[],sel=-1,timer=0,seq=0;
+  const paint=()=>box.querySelectorAll("[data-n]").forEach(b=>b.classList.toggle("sel",+b.dataset.n===sel));
+  const show=groups=>{items=[];box.innerHTML=groups.filter(g=>g.rows.length).map(g=>`<div class="h">${g.h}</div>`+g.rows.map(r=>{items.push(r);
+      return `<button type="button" role="option" data-n="${items.length-1}"><span class="ic">${r.ic}</span><span>${r.html}</span>${r.small?`<small>${r.small}</small>`:""}</button>`}).join("")).join("");
+    sel=-1;box.classList.toggle("on",items.length>0&&document.activeElement===input)};
+  const choose=r=>{box.classList.remove("on");input.blur();r.go()};
+  box.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-n]");if(b){e.preventDefault();choose(items[+b.dataset.n])}});
+  box.addEventListener("pointermove",e=>{const b=e.target.closest("[data-n]");if(b&&+b.dataset.n!==sel){sel=+b.dataset.n;paint()}});
+  const showRecent=()=>show([{h:"最近搜过",rows:recent().filter(q=>q!==input.value.trim()).map(q=>({ic:"↺",html:esc(q),go:()=>submit(q)}))}]);
+  const line=sky?$("#peekline"):null,light=d=>{
+    if(!line||currentKey!=="/?")return;
+    if(!d){S.emph=null;line.innerHTML="";return}
+    const set=new Set(d.ids.map(i=>S.byId.get(i)?.i).filter(i=>i!=null));S.emph=set.size?set:null;pulse([...set].slice(0,80));
+    const said=d.words[0]===d.query?`「${esc(d.query)}」`:d.words.map(w=>`「${esc(w)}」`).join("");
+    line.innerHTML=d.n?`<b>${num(d.n)}</b> 段对话提到 ${said}${d.words[0]===d.query?"":"（拆开找的）"} · 回车展开观测`:"还没有对话直接提到它 · 回车试试完整检索";
+  };
+  input.addEventListener("focus",()=>{if(!input.value.trim())showRecent();else if(items.length)box.classList.add("on")});
+  input.addEventListener("blur",()=>setTimeout(()=>box.classList.remove("on"),120));
+  input.addEventListener("input",()=>{
+    clearTimeout(timer);const q=input.value.trim();
+    if(!q){seq++;showRecent();light(null);return}
+    timer=setTimeout(async()=>{
+      const id=++seq;let d;try{d=await api("/api/peek?q="+encodeURIComponent(q))}catch{return}
+      if(id!==seq||input.value.trim()!==q)return;
+      show([{h:"观测",rows:[{ic:"↵",html:`在星图里找「${esc(q)}」`,small:d.n?`约 ${num(d.n)} 段`:"",go:()=>submit(q)}]},
+        {h:"对话标题",rows:d.titles.map(t=>({ic:"·",html:hl(t.title,q),small:dot(t.last_ts),go:()=>go("/c/"+encodeURIComponent(t.conv_id),{q})}))},
+        {h:"星表",rows:d.packs.map(p=>({ic:"▤",html:esc(p.topic),small:`提到 ${p.hits} 次`,go:()=>openPack(p.topic,q)}))},
+        {h:"星座",rows:d.features.map(f=>({ic:"✦",html:hl(f.label,q),go:()=>go("/features",{f:f.feature})}))}]);
+      light(d);
+    },120)});
+  input.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){box.classList.remove("on");return}
+    if(!box.classList.contains("on")||!items.length)return;
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel=e.key==="ArrowDown"?Math.min(items.length-1,sel+1):Math.max(-1,sel-1);paint()}
+    else if(e.key==="Enter"&&sel>=0){e.preventDefault();choose(items[sel])}
+  });
+}
+
+/* ---------- results: kinds, keyboard, reading order ---------- */
+let RESULTS={ids:[],q:""},kSel=-1,hitAt=-1;
+function kindChips(rows){
+  const by=new Map();rows.forEach(r=>{const k=S.byId.get(r.conv_id)?.kind||"其他";by.set(k,(by.get(k)||0)+1)});
+  if(by.size<2)return"";
+  return `<div class="kinds">`+[...by].sort((a,b)=>(a[0]==="其他")-(b[0]==="其他")||b[1]-a[1]).map(([k,n])=>`<button data-kf="${esc(k)}"><i class="dot" style="--c:${kc(k)}"></i>${esc(k==="其他"?"未归类":k)}<small>${n}</small></button>`).join("")+`</div>`;
+}
+function bindKinds(){
+  let on=null;
+  $$("[data-kf]").forEach(b=>b.addEventListener("click",()=>{
+    on=on===b.dataset.kf?null:b.dataset.kf;
+    $$("[data-kf]").forEach(x=>{x.classList.toggle("on",x.dataset.kf===on);x.classList.toggle("off",on!=null&&x.dataset.kf!==on)});
+    const keep=[];$$(".obs").forEach(o=>{const s=S.byId.get(o.dataset.key),show=!on||(s?.kind||"其他")===on;o.style.display=show?"":"none";if(show&&s)keep.push(s)});
+    S.emph=new Set(keep.map(s=>s.i));kSel=-1;if(keep.length)fit(keep.slice(0,20).map(s=>[s.x,s.y]),{maxK:4});pulse(keep.slice(0,40).map(s=>s.i));
+  }));
+}
+const visibleObs=()=>$$(".obs").filter(o=>o.style.display!=="none");
+function moveSel(d){
+  const list=visibleObs();if(!list.length)return;kSel=Math.max(0,Math.min(list.length-1,kSel+d));
+  const o=list[kSel];hot("obs",o.dataset.key);o.scrollIntoView({block:"nearest",behavior:"smooth"});
+  const s=S.byId.get(o.dataset.key);if(s){S.hover=s.i;tipAt(s.i)}
+}
+function stepResult(d){
+  const id=decodeURIComponent(route().path.slice(3)),i=RESULTS.ids.indexOf(id),next=RESULTS.ids[i+d];
+  if(i<0||!next)return toast(d>0?"已经是最后一条":"已经是第一条",1400);
+  const q=route().params.get("q");location.replace("#/c/"+encodeURIComponent(next)+(q?"?"+new URLSearchParams({q}):""));
+}
+function setDnav(id){
+  const el=$("#dnav"),i=RESULTS.ids.indexOf(id);if(i<0){el.innerHTML="";return}
+  el.innerHTML=`<button id="dprev" ${i?"":"disabled"} aria-label="上一条" title="上一条 (k)">‹</button><span>${i+1} / ${RESULTS.ids.length}</span><button id="dnext" ${i<RESULTS.ids.length-1?"":"disabled"} aria-label="下一条" title="下一条 (j)">›</button>`;
+  $("#dprev").addEventListener("click",()=>stepResult(-1));$("#dnext").addEventListener("click",()=>stepResult(1));
+}
+function stepHit(d){
+  const hits=$$("#dbody [data-hit]");if(!hits.length)return;
+  hitAt=(hitAt+d+hits.length)%hits.length;hits.forEach((h,i)=>h.classList.toggle("cur",i===hitAt));
+  const bar=$(".hitbar"),db=$("#dbody");db.scrollTo({top:hits[hitAt].offsetTop-(bar?bar.offsetHeight+16:16),behavior:"smooth"});
+  const e=$("#hitI");if(e)e.textContent=hitAt+1;
+}
+
 /* =====================================================================
    Views
    ===================================================================== */
 function route(){const h=location.hash.slice(1)||"/";const [path,qs]=h.split("?");return {path,params:new URLSearchParams(qs||"")}}
 function go(path,params){const s=params?new URLSearchParams(params).toString():"";location.hash=path+(s?"?"+s:"")}
-function setTab(t){$$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.tab===t))}
-function ui({hero=false,panel=false,legend=false,time=true,plates=false}={}){
+function setTab(t){$$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.tab===t));moveDot()}
+function moveDot(){const a=$("#tabs a.on"),d=$("#navdot");if(!a){d.style.opacity=0;return}d.style.opacity=1;d.style.left=(a.offsetLeft+a.offsetWidth/2+8)+"px"}
+function ui({hero=false,panel=false,legend=false,time=true,plates=false,how=false}={}){
   $("#hero").classList.toggle("gone",!hero);$("#panel").classList.toggle("open",panel);$("#panel").classList.remove("min");
   $("#legend").classList.toggle("gone",!legend);$("#time").classList.toggle("gone",!time);$("#plates").classList.toggle("open",plates);
-  document.body.classList.toggle("paneled",panel);
+  document.body.classList.toggle("paneled",panel);$("#how").classList.toggle("open",how);
 }
 function resetSky(){S.emph=null;S.labels=new Map();S.path=[];S.edges=[];S.focus=-1;S.hover=-1;S.featHover=-1;S.showFeats=false;S.selFeat=null;S.dimGoal=0;matchMonths=null;drawCurve()}
 let currentKey="";
 let cameFrom=false;
 window.addEventListener("hashchange",e=>{cameFrom=true;render()});
-window.addEventListener("resize",resize);
+window.addEventListener("resize",()=>{resize();moveDot()});
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&$("#drawer").classList.contains("open"))return closeDrawer();
-  if(e.key==="/"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();const i=$("#hero:not(.gone) #q")||$("#panel.open #pq");if(i)i.focus();else go("/")}
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==="/"){e.preventDefault();const i=$("#hero:not(.gone) #q")||$("#panel.open #pq");if(i)i.focus();else go("/");return}
+  const reading=$("#drawer").classList.contains("open")&&location.hash.startsWith("#/c/");
+  if(reading&&(e.key==="j"||e.key==="k")){e.preventDefault();stepResult(e.key==="j"?1:-1);return}
+  if(reading&&(e.key==="n"||e.key==="N")){e.preventDefault();stepHit(e.key==="n"?1:-1);return}
+  if(!reading&&$("#panel").classList.contains("open")){
+    if(e.key==="j"||e.key==="ArrowDown"){e.preventDefault();moveSel(1)}
+    else if(e.key==="k"||e.key==="ArrowUp"){e.preventDefault();moveSel(-1)}
+    else if(e.key==="Enter"&&kSel>=0){const o=visibleObs()[kSel];if(o)o.click()}
+  }
 });
 
 async function render(){
@@ -751,6 +1050,7 @@ function renderView(path,params){
   if(path==="/browse")return renderBrowse(params.get("k")||"");
   if(path==="/memory")return renderMemory();
   if(path==="/features")return renderFeatures(params);
+  if(path==="/how")return renderHow();
   return renderHome();
 }
 const reticle=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>`;
@@ -765,9 +1065,12 @@ async function renderHome(){
     <h1 class="big rise" style="animation-delay:.25s"><span class="n" id="bigN">—</span><span class="u">颗星</span></h1>
     <p class="lede rise" style="animation-delay:.45s">每一颗，是你和 AI 的<em>一次对话</em>。离得近的星，说的是相近的事；越亮，聊得越久。</p>
     <form class="scope rise" style="animation-delay:.6s" id="scope" role="search">${reticle}<input id="q" type="search" placeholder="观测什么？膝盖、德语、换汇…" aria-label="搜索对话" autocomplete="off"><kbd>/</kbd></form>
+    <div class="peekline" id="peekline"></div>
     <div class="recent rise" style="animation-delay:.8s" id="recent"></div>
     <div class="links rise" style="animation-delay:.95s"><button id="digestBtn" hidden></button><button id="replay">重放这片星空 ↺</button></div>`;
-  $("#scope").addEventListener("submit",e=>{e.preventDefault();const q=$("#q").value.trim();if(q)go("/search",{q,own:"0",sort:"score",since:""})});
+  const find=q=>go("/search",{q,own:"0",sort:"score",since:""});
+  $("#scope").addEventListener("submit",e=>{e.preventDefault();const q=$("#q").value.trim();if(q)find(q)});
+  liveSearch($("#scope"),$("#q"),{sky:true,submit:find});
   $("#replay").addEventListener("click",()=>play());
   await SKY;if(currentKey!=="/?")return;
   fitAll(false);
@@ -811,18 +1114,32 @@ async function renderSearch(p){
   $("#pl").innerHTML='<div class="sk"></div>'.repeat(5);
   const nav=o=>go("/search",{q,own:own?"1":"0",sort,since,...o});
   $("#pscope").addEventListener("submit",e=>{e.preventDefault();const v=$("#pq").value.trim();if(v)nav({q:v})});
+  liveSearch($("#pscope"),$("#pq"),{submit:v=>nav({q:v})});
   $("#own").addEventListener("click",()=>nav({own:own?"0":"1"}));
   $$("[data-sort]").forEach(b=>b.addEventListener("click",()=>nav({sort:b.dataset.sort})));
   $$("[data-since]").forEach(b=>b.addEventListener("click",()=>nav({since:b.dataset.since})));
-  const key=currentKey;
+  const key=currentKey;remember(q);document.activeElement?.blur?.();
+  const t0=performance.now();
+  $("#pl").innerHTML=`<div class="scan"><i></i><span id="scanT">扫描 ${num(S.stars.length||2775)} 颗星 · 关键词 · 拆词 · 融合排序</span></div>`+'<div class="sk"></div>'.repeat(5);
+  const tick=setInterval(()=>{const e=$("#scanT");if(e&&currentKey===key)e.textContent=`扫描中 · ${((performance.now()-t0)/1000).toFixed(1)} 秒`;else clearInterval(tick)},100);
   await SKY;
   let d;try{d=await api(`/api/search?${new URLSearchParams({q,own:own?"1":"0",sort,since})}`)}
-  catch(err){$("#pl").innerHTML=`<div class="empty"><b>观测失败</b>${esc(err.message)}</div>`;return}
+  catch(err){clearInterval(tick);$("#pl").innerHTML=`<div class="empty"><b>观测失败</b>${esc(err.message)}<br><button class="pill" id="retry" style="margin-top:14px">再试一次</button></div>`;
+    $("#retry").addEventListener("click",()=>{cache.clear();renderView(route().path,route().params)});toast("搜索没有完成："+err.message);return}
+  clearInterval(tick);
   if(currentKey!==key)return;
-  $("#psub").innerHTML=sort==="time"?`<b>${num(d.total)}</b> 段对话说到它，最近的在前；虚线按时间把它们连起来`:`<b>${num(d.total)}</b> 段相关对话${d.total>d.results.length?`，列出最相关的 ${d.results.length} 段`:""}`;
-  showResults(d.results,q,{trail:sort==="time"});
-  const notes=d.notices.some(n=>n.includes("向量服务不可用"))?["只用了关键词检索：语义检索的服务没有连上，意思相近但用词不同的对话可能漏掉。"]:d.notices.filter(n=>!n.startsWith("仅关键词检索"));
-  if(notes.length)$("#pl").insertAdjacentHTML("afterbegin",notes.map(n=>`<p class="sec" style="text-transform:none;letter-spacing:.04em;line-height:1.7">${esc(n)}</p>`).join(""));
+  if(d.split?.length)SPLIT.set(q,d.split);
+  const secs=((performance.now()-t0)/1000).toFixed(1),offline=d.notices.some(n=>n.includes("向量服务不可用"));
+  const badge=offline?`<span class="badge" title="语义检索的服务没有连上：意思相近但用词不同的对话可能漏掉。">仅关键词</span>`:"";
+  $("#psub").innerHTML=(sort==="time"?`<b>${num(d.total)}</b> 段对话说到它，最近的在前；虚线按时间连起来`:`<b>${num(d.total)}</b> 段相关对话${d.total>d.results.length?`，列出前 ${d.results.length} 段`:""}`)+` · ${secs} 秒${badge}`;
+  showResults(d.results,words(q),{trail:sort==="time"});
+  const notes=d.notices.filter(n=>!n.startsWith("仅关键词检索")&&!n.includes("向量服务不可用"));
+  const top=[];
+  if(d.split?.length)top.push(`<p class="split">整句太具体，又按这些词找了一遍：${d.split.map(t=>`<button data-sq="${esc(t)}">${esc(t)}</button>`).join("")}</p>`);
+  top.push(...notes.map(n=>`<p class="sec" style="text-transform:none;letter-spacing:.04em;line-height:1.7">${esc(n)}</p>`));
+  top.push(kindChips(d.results));
+  $("#pl").insertAdjacentHTML("afterbegin",top.join(""));
+  $$("[data-sq]").forEach(b=>b.addEventListener("click",()=>nav({q:b.dataset.sq})));bindKinds();
   if(d.memory.length){
     $("#pl").insertAdjacentHTML("beforeend",`<div class="sec">星表里的相关记录</div>`+d.memory.map(m=>`<button class="plate-mini" data-t="${esc(m.topic)}"><b>${esc(m.topic)}</b><small>${m.hits>=20?"主题匹配":"提到 "+m.hits+" 次"} · ${num(m.chars)} 字 · AI 整理</small><p>${hl(m.excerpt.replace(/[#>*|]/g," "),q)}</p></button>`).join(""));
     $$(".plate-mini").forEach(b=>b.addEventListener("click",()=>openPack(b.dataset.t,q)));
@@ -838,12 +1155,13 @@ function showResults(rows,q,{trail=false,fitTo=null}={}){
       <b>${hl(r.title||"（无标题）",q)}</b><p>${snip||hl(r.summary||"",q)}</p></div></button>`}).join("")
     :`<div class="empty"><b>这片天空里没有找到</b>换个说法，或关掉「只看我说的话」</div>`;
   S.emph=new Set(placed.map(([s])=>s.i));S.labels=new Map(placed.slice(0,30).map(([s,no])=>[s.i,no]));
+  pulse(placed.slice(0,60).map(([s])=>s.i));RESULTS={ids:rows.map(r=>r.conv_id),q:[].concat(q||[])[0]||""};kSel=-1;
   S.path=trail?placed.map(([s])=>s).sort((a,b)=>a.tl-b.tl):[];
   matchMonths=new Map();placed.forEach(([s])=>{const m=s.first.slice(0,7);matchMonths.set(m,(matchMonths.get(m)||0)+1)});drawCurve();
   const target=(fitTo||placed.slice(0,14).map(([s])=>s));
   if(target.length)fit(target.map(s=>[s.x,s.y]),{maxK:4});
   $$(".obs").forEach(b=>{const s=S.byId.get(b.dataset.key);
-    b.addEventListener("click",()=>go("/c/"+encodeURIComponent(b.dataset.key),q?{q}:null));
+    b.addEventListener("click",()=>go("/c/"+encodeURIComponent(b.dataset.key),RESULTS.q?{q:RESULTS.q}:null));
     b.addEventListener("mouseenter",()=>{if(s){S.hover=s.i;tipAt(s.i)}});
     b.addEventListener("mouseleave",()=>{S.hover=-1;hideTip()});
   });
@@ -857,7 +1175,7 @@ async function renderBrowse(k){
   const all=S.stars.filter(s=>s.kind===k);
   const d=await api("/api/browse?kind="+encodeURIComponent(k));if(currentKey!==key)return;
   $("#psub").innerHTML=`<b>${num(d.total)}</b> 段对话被归到这一类，最近的在前`;
-  showResults(d.results,"",{fitTo:all});
+  showResults(d.results,"",{fitTo:all});RESULTS.k=k;
   S.emph=new Set(all.map(s=>s.i));S.labels=new Map();
 }
 
@@ -950,9 +1268,241 @@ async function renderMemory(){
 }
 const roman=n=>["","I","II","III","IV","V","VI"][n]||n;
 
+/* IV. how it is made: every number below is read from the database when the page opens */
+const HOW_STEPS=[["原始数据","raw"],["清洗","clean"],["摘要","summary"],["向量","vector"],["星图","layout"],["搜索","search"],["星座","sae"],["星表","memory"],["边界","privacy"]];
+const pct=(x,d=1)=>(x*100).toFixed(d)+"%";
+async function renderHow(){
+  setTab("how");document.title="原理 · LatentSelf";ui({how:true,time:false});S.dimGoal=.84;
+  const el=$("#how");
+  if(el.dataset.ready){return}
+  el.innerHTML=`<div class="how"><div class="lead"><div class="eyebrow">原理 · How it is made</div><h2>一颗星<br>是怎么来的</h2>
+    <p>从导出的聊天记录，到星图上的一个光点、一个星座的名字，中间有九步。下面每一步都用你自己的数据演示，数字是打开这页时从数据库里现读的。</p></div>
+    <div class="scan"><i></i><span>正在读数据库，第一次大约十秒…</span></div></div>`;
+  let d;
+  for(let i=0;;i++){d=await api("/api/explain",true).catch(e=>({error:e.message}));if(!d.pending)break;await new Promise(r=>setTimeout(r,2000))}
+  if(currentKey!=="/how?")return;
+  if(d.error){el.querySelector(".scan").innerHTML=`<span>读不出来：${esc(d.error)}</span>`;return}
+  el.dataset.ready="1";
+  el.innerHTML=`<div class="how"><div class="lead"><div class="eyebrow">原理 · How it is made</div><h2>一颗星<br>是怎么来的</h2>
+    <p>从导出的聊天记录，到星图上的一个光点、一个星座的名字，中间有九步。下面每一步都用你自己的数据演示，数字是打开这页时从数据库里现读的。</p></div>
+    <nav class="steps" id="steps">${HOW_STEPS.map(([t,id],i)=>`<button data-go="${id}"><i>${pad(i+1)}</i><span>${t}</span></button>`).join("")}</nav>
+    ${howRaw(d)}${howClean(d)}${howSummary(d)}${howVector(d)}${howLayout(d)}${howSearch(d)}${howSae(d)}${howMemory(d)}${howPrivacy(d)}</div>`;
+  $$("#steps [data-go]").forEach(b=>b.addEventListener("click",()=>{const s=document.getElementById("st-"+b.dataset.go);el.scrollTo({top:s.offsetTop-150,behavior:REDUCED?"auto":"smooth"})}));
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");if(e.target.dataset.on)e.target.dataset.on="";const f=e.target._start;if(f){e.target._start=null;f()}}}),{root:el,threshold:.15});
+  $$("#how .reveal").forEach(r=>io.observe(r));
+  const spy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const id=e.target.id.slice(3);$$("#steps button").forEach(b=>b.classList.toggle("on",b.dataset.go===id))}}),{root:el,rootMargin:"-45% 0px -50% 0px"});
+  $$("#how section.st").forEach(s=>spy.observe(s));
+  bindVector(d);bindLayout(d);bindSearchDemo();
+}
+function stepHead(i,id,eyebrow,title){return `<section class="st" id="st-${id}"><header class="reveal"><i>${pad(i)}</i><p>${eyebrow}</p><h3>${title}</h3></header>`}
+
+function howRaw(d){
+  const s=d.sources,max=Math.max(...s.months.map(m=>m.own+m.paste)),w=820,h=150,bw=w/s.months.length;
+  const bars=s.months.map((m,i)=>{const ho=m.own/max*(h-26),hp=m.paste/max*(h-26),x=i*bw;
+    return `<rect x="${x+1}" y="${h-16-ho}" width="${Math.max(1,bw-2)}" height="${ho}" fill="#f3c26b" opacity=".85"><title>${m.m}：自己写 ${m.own}，粘贴 ${m.paste}</title></rect><rect x="${x+1}" y="${h-16-ho-hp}" width="${Math.max(1,bw-2)}" height="${hp}" fill="#8aa7d8" opacity=".55"><title>${m.m}：粘贴 ${m.paste}</title></rect>${m.m.endsWith("-01")?`<text x="${x+2}" y="${h-2}" fill="#8a8576" font-size="10" font-family='${FM}'>${m.m.slice(0,4)}</text>`:""}`}).join("");
+  return stepHead(1,"raw","Raw · 导出文件","一切从导出文件开始")+`
+    <p class="txt reveal">Google Takeout 里的 Gemini 活动记录，加上 AI Studio 的对话导出，被拆成三张表：<b>对话</b>、<b>轮次</b>（你发出的一条消息）和<b>回答</b>。整个过程只在本机，原始导出文件只读不改。</p>
+    <div class="nums reveal">${[[s.conversations,"段对话"],[s.turns,"轮你发的消息"],[s.answers,"条 AI 回答"],[s.attachments,"个附件"],[s.by_source.gemini||0,"来自 Gemini"],[s.by_source.aistudio||0,"来自 AI Studio"]].map(([n,t])=>`<div><b>${num(n)}</b><span>${t}</span></div>`).join("")}</div>
+    <figure class="fig reveal"><svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">${bars}</svg>
+      <figcaption><span style="color:#f3c26b">■</span> 自己写的 &nbsp; <span style="color:#8aa7d8">■</span> 粘贴进来的 · 每月的消息数 · ${dot(s.first).slice(0,7)} — ${dot(s.last).slice(0,7)}</figcaption></figure></section>`;
+}
+function howClean(d){
+  const s=d.sources;
+  return stepHead(2,"clean","Clean · 分清是谁在说","先分清哪些话是你说的")+`
+    <p class="txt reveal">你粘贴进来的文章、代码和报错，不代表你怎么说话。后面所有"像不像你"的统计都只看<b>你亲手打的字</b>，所以每一轮先按三条规则判断是不是粘贴：</p>
+    <div class="rules reveal">
+      <div class="rule"><b>长而且有排版</b>超过 <code>1,500</code> 字，同时带 Markdown 结构（标题、列表、表格、代码块）。</div>
+      <div class="rule"><b>转载的痕迹</b>出现 <code>作者</code> <code>来源</code> <code>原文链接</code> <code>赞同</code> 这类只有复制网页才会带上的字样。</div>
+      <div class="rule"><b>大段外文</b>超过 <code>800</code> 字，而且八成以上是英文字母。</div></div>
+    <div class="nums reveal"><div><b>${num(s.own)}</b><span>轮是你自己写的</span></div><div><b>${num(s.pasted)}</b><span>轮被判为粘贴</span></div>
+      <div><b>${s.own_length.median}</b><span>字 · 你一句话的中位长度</span></div><div><b>${s.own_length.p90}</b><span>字 · 九成的话短于此</span></div><div><b>${num(s.episodes)}</b><span>次坐下来聊</span></div></div>
+    <p class="txt reveal">最后一格叫 <em>episode</em>：同一段对话里，两条消息隔了 30 分钟以上，就算你起身离开、后来又回来，切成两次。</p></section>`;
+}
+function howSummary(d){
+  const e=d.example,k=d.summaries,max=k.kinds[0]?.[1]||1,models=Object.entries(k.models).map(([m,n])=>`${esc(m)}（${num(n)}）`).join("、");
+  return stepHead(3,"summary","Summary · 一句话的旅程","跟着一句话走完全程")+`
+    <p class="txt reveal">下面几步都用同一句真实的话来演示。它是你 ${dot(e?.ts)} 发的：</p>
+    <div class="quoteline reveal">${esc(e?.prompt||"")}</div>
+    <p class="txt reveal">先是整段对话被交给本地模型 ${models}。它读完全文，写一个标题、一句摘要，再从 12 个主题里挑标签。这句话所在的对话得到的是：</p>
+    <figure class="fig reveal"><div style="font:400 22px/1.5 var(--serif);color:var(--ink)">${esc(e?.title||"")}</div><p class="txt" style="margin:8px 0 12px">${esc(e?.summary||"")}</p>
+      <div class="flow">${(e?.kinds||[]).map(x=>`<span><i class="dot" style="--c:${kc(x)}"></i> ${esc(x)}</span>`).join("")}</div>
+      <figcaption>标签决定了星的颜色。一段对话可以有几个标签，星图用第一个不是"其他"的。</figcaption></figure>
+    <figure class="fig reveal bars">${k.kinds.map(([n,c])=>`<div class="row" style="--c:${kc(n)}"><span>${esc(n==="其他"?"未归类":n)}</span><i style="width:${c/max*100}%"></i><small>${num(c)}</small></div>`).join("")}
+      <figcaption>${num(k.n)} 段对话的主题分布。"其他"最多，是因为很多对话是一次性的小问题，模型不愿硬塞进某一类。</figcaption></figure></section>`;
+}
+function howVector(d){
+  const e=d.example;if(!e)return"";
+  const near=e.neighbours||[];
+  return stepHead(4,"vector","Embedding · 意思的坐标","把意思变成 4,096 个数")+`
+    <p class="txt reveal">计算机比较不了"意思"，只能比较数。<b>Qwen3-Embedding-8B</b> 读一句话，输出一个有 ${num(e.dim)} 个数的向量。训练让说相近事情的句子落在相近的方向上——不用同一个词也行。下面就是那句话的 ${num(e.dim)} 个数，每一格一个，金色为正、蓝色为负：</p>
+    <figure class="fig reveal"><canvas class="code" id="barcode"></canvas>
+      <div class="codeinfo"><span id="codeAt">把鼠标放上去，看某一维的值</span><span>长度 |v| = <b>${e.norm}</b></span></div>
+      <figcaption>单独一维没有人能读懂的含义；意思藏在整体的方向里。</figcaption></figure>
+    <p class="txt reveal">一段对话的向量，是它所有轮次向量的平均。两段对话有多像，用<b>余弦相似度</b>量：只看两个向量夹角，不看长短。</p>
+    <div class="formula reveal">cos(<em>a</em>, <em>b</em>) = (<em>a</em> · <em>b</em>) / (|<em>a</em>| |<em>b</em>|) &nbsp;&nbsp;→&nbsp; 1 是同一个方向，0 是毫不相干</div>
+    <figure class="fig reveal bars near">${near.map(n=>`<div class="row ${n.farthest?"far":""}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.farthest?"最不像的 · ":""}${esc(n.title)}</span><i style="width:${Math.max(1,n.sim*100)}%;--c:${n.farthest?"#8aa7d8":"#f3c26b"}"></i><small>${n.sim.toFixed(3)}</small></div>`).join("")}
+      <figcaption>和「${esc(e.title)}」最像的五段对话，以及全部 ${num(d.layout.n)} 段里最不像的那段。</figcaption></figure></section>`;
+}
+function bindVector(d){
+  const e=d.example,cv=$("#barcode");if(!e||!cv)return;
+  const v=e.vector,rows=8,cols=Math.ceil(v.length/rows),mx=Math.max(...v.map(Math.abs));
+  const draw=hi=>{const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext("2d"),cw=cv.width/cols,ch=cv.height/rows;
+    g.fillStyle="#05060a";g.fillRect(0,0,cv.width,cv.height);
+    v.forEach((x,i)=>{const a=Math.min(1,Math.abs(x)/mx*2.2);g.fillStyle=x>=0?`rgba(243,194,107,${a})`:`rgba(122,166,255,${a})`;g.fillRect((i%cols)*cw,Math.floor(i/cols)*ch,Math.ceil(cw),ch-1)});
+    if(hi!=null){g.strokeStyle="#fff";g.lineWidth=dpr;g.strokeRect((hi%cols)*cw,Math.floor(hi/cols)*ch,Math.max(cw,2*dpr),ch-1)}};
+  draw();window.addEventListener("resize",()=>draw());
+  cv.addEventListener("pointermove",ev=>{const r=cv.getBoundingClientRect(),c=Math.floor((ev.clientX-r.left)/r.width*cols),rr=Math.floor((ev.clientY-r.top)/r.height*rows),i=rr*cols+c;
+    if(i<0||i>=v.length)return;draw(i);$("#codeAt").innerHTML=`第 <b>${i+1}</b> 维 = <b>${v[i]>=0?"+":""}${v[i].toFixed(4)}</b>`});
+  cv.addEventListener("pointerleave",()=>draw());
+}
+
+function howLayout(d){
+  const L=d.layout,v=L.variance,w=820,h=170,bw=w/v.length,mx=v[0];let cum=0;
+  const cums=v.map(x=>cum+=x),c2=cums[1],c50=cums.at(-1);
+  const line=cums.map((c,i)=>`${i?"L":"M"}${(i+.5)*bw} ${h-20-c/c50*(h-40)}`).join(" ");
+  return stepHead(5,"layout","Layout · 降维","把 4,096 维压到一张纸上")+`
+    <p class="txt reveal">人只能看两维。直接把 4,096 维投影到平面会挤成一团，所以分两步走。第一步，<b>主成分分析（PCA）</b>找出差异最大的方向，保留前 50 个。</p>
+    <figure class="fig reveal"><svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
+      ${v.map((x,i)=>`<rect x="${i*bw+1.5}" y="${h-20-x/mx*(h-60)}" width="${bw-3}" height="${x/mx*(h-60)}" fill="#f3c26b" opacity="${i<2?.95:.45}"><title>第 ${i+1} 个方向：${pct(x,2)}</title></rect>`).join("")}
+      <path d="${line}" fill="none" stroke="#ece6d6" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>
+      <text x="4" y="12" fill="#8a8576" font-size="10" font-family='${FM}'>每个方向解释的差异（柱）· 累计（虚线，到 ${pct(c50)}）</text>
+      <text x="0" y="${h-4}" fill="#8a8576" font-size="10" font-family='${FM}'>1</text><text x="${w}" y="${h-4}" text-anchor="end" fill="#8a8576" font-size="10" font-family='${FM}'>50</text></svg>
+      <figcaption>前 2 个方向只解释了 ${pct(c2)} 的差异，前 50 个是 ${pct(c50)}。所以只用 PCA 画出来是一团；它只负责去掉噪声、提速。</figcaption></figure>
+    <p class="txt reveal">第二步是 <b>t-SNE</b>，它只在乎<em>谁是谁的邻居</em>。在 50 维里，每颗星按距离给其他星分配"是我邻居"的概率，宽度由<b>困惑度</b>决定（${L.perplexity}，大约是每颗星认真考虑的邻居数）。在平面上，它用尾巴更长的 t 分布重新分配一遍，然后一点点挪动所有点，让两套概率尽量一致。前 ${L.early} 步把引力放大 ${L.exaggeration} 倍，先让团块成形，一共 ${L.iterations} 步。</p>
+    <figure class="fig reveal" id="tsneFig"><div class="tsne"><div><h6>PCA 前两维 · 直接投影</h6><canvas id="pcaCv"></canvas></div><div><h6>t-SNE · <span id="tsneIt">等待开始</span></h6><canvas id="tsneCv"></canvas></div></div>
+      <div class="ctl"><button id="tsneGo">重新开始</button><label>困惑度 <input type="range" id="perp" min="5" max="50" value="30"> <b id="perpV">30</b></label><span id="tsneHover">在右图上悬停看标题</span></div>
+      <figcaption>这是在你的浏览器里现算的：从 ${num(L.n)} 段对话里均匀抽 360 段，用同样的方法跑。颜色是主题。调小困惑度，团块会碎；调大，会糊成一片。</figcaption></figure></section>`;
+}
+function bindLayout(){
+  const fig=$("#tsneFig");if(!fig)return;
+  let pts=null,run=null;
+  const size=cv=>{const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;return [cv.width,cv.height,dpr]};
+  const plot=(cv,xy,hi=-1)=>{const [w,h,dpr]=size(cv),g=cv.getContext("2d");g.clearRect(0,0,w,h);
+    const q=(a,f)=>a[Math.floor(f*(a.length-1))],xs=xy.map(p=>p[0]).sort((a,b)=>a-b),ys=xy.map(p=>p[1]).sort((a,b)=>a-b);
+    let x0=q(xs,.02),x1=q(xs,.98),y0=q(ys,.02),y1=q(ys,.98);const mx=(x1-x0)*.08,my=(y1-y0)*.08;x0-=mx;x1+=mx;y0-=my;y1+=my;
+    xy=xy.map(([x,y])=>[Math.max(x0,Math.min(x1,x)),Math.max(y0,Math.min(y1,y))]);
+    const s=Math.min((w-24*dpr)/(x1-x0||1),(h-24*dpr)/(y1-y0||1)),ox=(w-(x1-x0)*s)/2,oy=(h-(y1-y0)*s)/2;
+    cv._map=xy.map(([x,y])=>[(ox+(x-x0)*s)/dpr,(oy+(y-y0)*s)/dpr]);
+    g.globalCompositeOperation="lighter";
+    xy.forEach(([x,y],i)=>{const k=pts[i].kind,px=ox+(x-x0)*s,py=oy+(y-y0)*s;g.fillStyle=kc(k);g.globalAlpha=k==="其他"?.4:.9;g.beginPath();g.arc(px,py,(i===hi?4.5:2.1)*dpr,0,6.283);g.fill()});
+    g.globalCompositeOperation="source-over";g.globalAlpha=1;
+    if(hi>=0){const [px,py]=cv._map[hi];g.strokeStyle="#fff";g.lineWidth=dpr;g.beginPath();g.arc(px*dpr,py*dpr,9*dpr,0,6.283);g.stroke()}};
+  const start=async()=>{
+    if(!pts){const d=await api("/api/explain/sample");pts=d.points;if(!pts?.length)return}
+    plot($("#pcaCv"),pts.map(p=>[p.p[0],-p.p[1]]));
+    if(run)run.stop=true;
+    const r=run={stop:false,...tsneSetup(pts.map(p=>p.p),+$("#perp").value)};
+    const tick=()=>{if(r.stop||currentKey!=="/how?")return;const tb=performance.now();while(r.it<1000&&performance.now()-tb<14)tsneStep(r);
+      $("#tsneIt").textContent=`第 ${r.it} 步${r.it<250?" · 引力放大中":r.it>=1000?" · 完成":""}`;plot($("#tsneCv"),r.xy());if(r.it<1000)requestAnimationFrame(tick)};
+    requestAnimationFrame(tick);
+  };
+  fig._start=start;
+  $("#tsneGo").addEventListener("click",start);
+  $("#perp").addEventListener("input",()=>$("#perpV").textContent=$("#perp").value);
+  $("#perp").addEventListener("change",start);
+  $("#tsneCv").addEventListener("pointermove",ev=>{const cv=$("#tsneCv");if(!cv._map||!run)return;const r=cv.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
+    let best=-1,bd=14;cv._map.forEach(([px,py],i)=>{const dd=Math.hypot(px-x,py-y);if(dd<bd){bd=dd;best=i}});
+    $("#tsneHover").innerHTML=best>=0?`<b>${esc(pts[best].title||"（无标题）")}</b> · ${esc(pts[best].kind)}`:"在右图上悬停看标题";
+    if(run.it>=1000)plot(cv,run.xy(),best)});
+}
+function tsneSetup(X,perp){
+  const n=X.length,dim=X[0].length,D=new Float64Array(n*n);let mean=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){let s=0;const a=X[i],b=X[j];for(let k=0;k<dim;k++){const t=a[k]-b[k];s+=t*t}D[i*n+j]=D[j*n+i]=s;mean+=s}
+  mean/=n*(n-1)/2;for(let i=0;i<n*n;i++)D[i]/=mean;
+  const P=new Float64Array(n*n),logU=Math.log(perp),row=new Float64Array(n);
+  for(let i=0;i<n;i++){let beta=1,lo=-Infinity,hi=Infinity;
+    for(let t=0;t<60;t++){let sum=0,sd=0;for(let j=0;j<n;j++){if(j===i){row[j]=0;continue}const p=Math.exp(-D[i*n+j]*beta);row[j]=p;sum+=p;sd+=D[i*n+j]*p}
+      sum=Math.max(sum,1e-300);const H=Math.log(sum)+beta*sd/sum,diff=H-logU;
+      for(let j=0;j<n;j++)P[i*n+j]=row[j]/sum;
+      if(Math.abs(diff)<1e-5)break;if(diff>0){lo=beta;beta=hi===Infinity?beta*2:(beta+hi)/2}else{hi=beta;beta=lo===-Infinity?beta/2:(beta+lo)/2}}}
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const v=Math.max((P[i*n+j]+P[j*n+i])/(2*n),1e-12);P[i*n+j]=P[j*n+i]=v}
+  let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5};
+  const Y=new Float64Array(n*2).map(()=>rnd()*1e-3);
+  return {n,P,Y,iY:new Float64Array(n*2),gains:new Float64Array(n*2).fill(1),it:0,xy(){const o=[];for(let i=0;i<n;i++)o.push([Y[2*i],Y[2*i+1]]);return o}};
+}
+function tsneStep(r){
+  const {n,P,Y,iY,gains}=r,ex=r.it<250?12:1,mom=r.it<250?.5:.8,lr=100,Q=new Float64Array(n*n);let sumQ=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const dx=Y[2*i]-Y[2*j],dy=Y[2*i+1]-Y[2*j+1],q=1/(1+dx*dx+dy*dy);Q[i*n+j]=Q[j*n+i]=q;sumQ+=2*q}
+  let cx=0,cy=0;
+  for(let i=0;i<n;i++){let gx=0,gy=0;for(let j=0;j<n;j++){if(i===j)continue;const q=Q[i*n+j],m=(ex*P[i*n+j]-q/sumQ)*q;gx+=m*(Y[2*i]-Y[2*j]);gy+=m*(Y[2*i+1]-Y[2*j+1])}
+    for(const [k,g] of [[2*i,4*gx],[2*i+1,4*gy]]){gains[k]=Math.sign(g)!==Math.sign(iY[k])?gains[k]+.2:Math.max(.01,gains[k]*.8);iY[k]=mom*iY[k]-lr*gains[k]*g}}
+  for(let i=0;i<n;i++){Y[2*i]+=iY[2*i];Y[2*i+1]+=iY[2*i+1];cx+=Y[2*i];cy+=Y[2*i+1]}
+  cx/=n;cy/=n;for(let i=0;i<n;i++){Y[2*i]-=cx;Y[2*i+1]-=cy}
+  r.it++;
+}
+
+const ROUTE_NAME={orig_prompt:"整个词 · 只在你说的话里",orig_any:"整个词 · 问和答的任何地方",exp_prompt:"拆出的词 · 你说的话里",exp_any:"拆出的词 · 任何地方"};
+function howSearch(){
+  return stepHead(6,"search","Search · 检索","一次搜索里发生了什么")+`
+    <p class="txt reveal">中文不用空格分词，所以全文索引把每段文字切成<b>三字片段</b>（trigram）：一个词只要它的每个三字片段都在，就算出现。不到三个字的词，改成逐字比对。像「怎么学德语」这样的整句太具体时，会先去掉"怎么、如何、我的"这类提问用的字，拆出真正的话题词再找一遍。</p>
+    <figure class="fig reveal"><form class="scope" id="sdForm" style="padding:8px 0">${reticle}<input id="sdQ" type="search" value="怎么学德语" aria-label="演示查询" autocomplete="off"></form>
+      <div id="sdOut"><div class="scan"><i></i><span>演示中…</span></div></div></figure>
+    <p class="txt reveal">每条路线各自排出一个名次。<b>倒数排名融合（RRF）</b>不看各路线的原始分数，只看名次：在几条路线里都靠前的对话，加起来最高。k = 60 让第 1 名和第 5 名的差距不会太悬殊。</p>
+    <div class="formula reveal">score(对话) = Σ<sub>路线</sub> 1 / (<em>60</em> + 它在这条路线里的名次)</div>
+    <p class="txt reveal">GPU 服务器上的向量服务连着的时候，查询本身也会变成一个向量，按余弦相似度找最近的轮次，作为另外两条路线一起融合——这样不用同一个词也能找到。服务没连上时，页面会标出"仅关键词"。</p></section>`;
+}
+function bindSearchDemo(){
+  const f=$("#sdForm");if(!f)return;
+  const run=async()=>{const q=$("#sdQ").value.trim();if(!q)return;$("#sdOut").innerHTML=`<div class="scan"><i></i><span>演示中…</span></div>`;
+    let t;try{t=await api("/api/explain/search?q="+encodeURIComponent(q))}catch(e){$("#sdOut").innerHTML=`<p class="txt">${esc(e.message)}</p>`;return}
+    const grams=[...q].length>=3?[...new Set([...q].map((c,i,a)=>a.slice(i,i+3).join("")).filter(g=>[...g].length===3))]:[];
+    const routes=Object.entries(t.routes).filter(([,v])=>v.turns);
+    $("#sdOut").innerHTML=`<h6 style="margin:18px 0 6px;font:10.5px var(--mono);letter-spacing:.2em;color:var(--dim);font-weight:400">① 三字片段</h6>
+      <div class="tri">${grams.length?grams.map((g,i)=>`<span style="animation-delay:${i*60}ms">${esc(g)}</span>`).join(""):`<span>不到三个字：逐字比对</span>`}</div>
+      <h6 style="margin:18px 0 6px;font:10.5px var(--mono);letter-spacing:.2em;color:var(--dim);font-weight:400">② 拆出的话题词</h6>
+      <div class="tri">${t.terms.length?t.terms.map((g,i)=>`<span style="animation-delay:${i*60}ms;color:var(--ink)">${esc(g)}</span>`).join(""):`<span style="color:var(--dim)">不用拆</span>`}</div>
+      <h6 style="margin:18px 0 6px;font:10.5px var(--mono);letter-spacing:.2em;color:var(--dim);font-weight:400">③ 各路线命中</h6>
+      <table class="t"><thead><tr><th>路线</th><th class="n">轮次</th><th class="n">对话</th></tr></thead><tbody>${Object.entries(t.routes).map(([k,v])=>`<tr><td>${ROUTE_NAME[k]||k}</td><td class="n ${v.turns?"":"dim"}">${num(v.turns)}</td><td class="n ${v.turns?"":"dim"}">${num(v.conversations)}</td></tr>`).join("")}</tbody></table>
+      <h6 style="margin:22px 0 6px;font:10.5px var(--mono);letter-spacing:.2em;color:var(--dim);font-weight:400">④ 融合后的前几名</h6>
+      <table class="t"><thead><tr><th>对话</th>${routes.map(([k])=>`<th class="n" title="${ROUTE_NAME[k]}">${k.replace("orig_","整词·").replace("exp_","拆词·").replace("prompt","你说的").replace("any","任意")}</th>`).join("")}<th class="n">得分</th></tr></thead>
+      <tbody>${t.top.map(r=>`<tr><td><a href="#/c/${encodeURIComponent(r.conv_id)}?q=${encodeURIComponent(q)}" style="color:var(--ink)">${esc(r.title||r.conv_id)}</a><br><small style="font:10.5px var(--mono);color:var(--dim)">${routes.filter(([k])=>r.ranks[k]).map(([k])=>`1/(60+${r.ranks[k]})`).join(" + ")||"—"}</small></td>${routes.map(([k])=>`<td class="n ${r.ranks[k]?"":"dim"}">${r.ranks[k]?"#"+r.ranks[k]:"—"}</td>`).join("")}<td class="n">${r.score.toFixed(4)}</td></tr>`).join("")}</tbody></table>
+      <figcaption>这是关键词那一半的逐步重演；同分时，命中轮次多的排前面。真正的搜索页还会给标题、摘要里出现这个词的对话加一点分，并把全是粘贴内容的结果往后放。</figcaption>`};
+  f.addEventListener("submit",e=>{e.preventDefault();run()});run();
+}
+
+function howSae(d){
+  const a=d.sae,w=a.walk,F=a.features;
+  const hist=(edges,counts,fmt,col,note)=>{const mx=Math.max(...counts);return `<svg viewBox="0 0 820 150" style="width:100%;height:auto">${counts.map((c,i)=>{const bw=820/counts.length,hh=c/mx*104;
+    return `<rect x="${i*bw+4}" y="${120-hh}" width="${bw-8}" height="${hh}" fill="${col(i)}" opacity=".85" rx="2"><title>${fmt(i)}：${c}</title></rect><text x="${i*bw+bw/2}" y="${114-hh}" text-anchor="middle" fill="#ece6d6" font-size="11" font-family='${FM}'>${num(c)}</text><text x="${i*bw+bw/2}" y="140" text-anchor="middle" fill="#8a8576" font-size="10" font-family='${FM}'>${fmt(i)}</text>`}).join("")}</svg>${note?`<figcaption>${note}</figcaption>`:""}`};
+  let dots="";
+  if(w?.detection){const t=w.detection.truth_bits,p=w.detection.prediction_bits;
+    const tp=[...t].filter((b,i)=>b==="1"&&p[i]==="1").length,P=[...t].filter(b=>b==="1").length,tn=[...t].filter((b,i)=>b==="0"&&p[i]==="0").length,N=t.length-P;
+    dots=`<div class="dots"><span>真的亮了</span>${[...t].map(b=>`<i class="${b==="1"?"a":""}"></i>`).join("")}<span>模型猜</span>${[...p].map((b,i)=>`<i class="${b==="1"?"a":""} ${b!==t[i]?"x":""}"></i>`).join("")}</div>
+      <div class="formula" style="margin-top:16px">平衡准确率 = ( 亮的猜中 <em>${tp}/${P}</em> + 不亮的猜中 <em>${tn}/${N}</em> ) / 2 = <em>${((tp/P+tn/N)/2).toFixed(2)}</em></div>`}
+  return stepHead(7,"sae","Features · 稀疏自编码器","模型读你的话时，内部亮起了什么")+`
+    <p class="txt reveal">向量告诉我们两句话像不像，但说不出<em>为什么</em>像。为了看见模型内部，我们让一个语言模型 <b>${esc(a.reader)}</b> 逐字读你写的每一轮，在第 <b>${a.layer}</b> 层（在 ${a.layers_tried.join("、")} 层之间比较后选出）取出它的内部状态。</p>
+    <div class="flow reveal"><span>你的一句话</span>→<span>${esc((a.reader||"").split("/").pop())} · 第 ${a.layer} 层</span>→<span>SAE：<em>${num(a.width)}</em> 个特征里只留最强的 <em>${a.topk}</em> 个</span>→<span>整句取每个特征的最大值</span>→<span>和 <em>${num(a.baseline.n)}</em> 句别人的话比</span>→<span>起名 · 检验</span></div>
+    <p class="txt reveal">模型内部的一个状态里，很多概念是叠在一起的。<b>稀疏自编码器（SAE）</b>把它展开成 ${num(a.width)} 个方向，并强制每次只有 ${a.topk} 个亮起；这样每个方向更有可能对应一个人能叫出名字的东西。这里用的是现成训练好的 <b>${esc(a.sae_repo)}</b>。</p>
+    <div class="nums reveal"><div><b>${num(a.units)}</b><span>句你的话被读过</span></div><div><b>${num(a.activations)}</b><span>条"某特征在某句亮了"</span></div><div><b>${num(F.n)}</b><span>个特征至少亮过一次</span></div><div><b>${num(F.enriched)}</b><span>个在你这里明显更多（z&gt;3）</span></div><div><b>${num(F.labelled)}</b><span>个起了名字</span></div></div>
+    <p class="txt reveal"><b>"有你的特色"怎么算。</b>光看你说得多不够，有些特征谁说话都亮。所以同一套流程也跑了 <b>${num(a.baseline.n)}</b> 句别人的话（${esc(a.baseline.source)} 里中文用户的第一句提问），比较每个特征在两边亮起的句子比例，用两比例 z 检验衡量差异是不是偶然：</p>
+    ${w?`<div class="formula reveal">z = (<em>p₁</em> − <em>p₂</em>) / √( p(1−p)(1/n₁ + 1/n₂) )<br>
+      以「${esc(w.label)}」为例：p₁ = ${pct(w.freq_self,2)}（你 ${num(w.n_self)} 句），p₂ = ${pct(w.freq_base,2)}（别人 ${num(w.n_base)} 句），合并 p = ${pct(w.pooled,2)}<br>
+      z = (${w.freq_self.toFixed(4)} − ${w.freq_base.toFixed(4)}) / ${w.se.toFixed(5)} ≈ <em>${w.z_check.toFixed(1)}</em>（库里存的 ${w.enrich_z.toFixed(1)}，差在平滑项）</div>`:""}
+    <figure class="fig reveal">${hist(a.z_edges.slice(0,-1),a.z_hist,i=>i===0?"< −3":i===a.z_hist.length-1?"> 40":`${a.z_edges[i]}…${a.z_edges[i+1]}`,i=>i<2?"#8aa7d8":"#f3c26b","起了名字的特征，按 z 分组。蓝色的是你这里反而更少的。起名优先挑 z 高的，所以中间段最多。")}</figure>
+    <p class="txt reveal"><b>名字从哪来。</b>本地模型看到三组片段：这个特征亮得最强的 10 段（亮的那个字用 «» 标出，前后各 40 字）、随机 10 段亮的、10 段不亮的，然后写一个不超过 12 个字的名字和一句说明。</p>
+    <p class="txt reveal"><b>名字靠不靠谱。</b>另外留出它从没见过的 10 段亮的、10 段不亮的，打乱。每次只给模型<em>名字和一段话</em>，问它"这个特征在这段里亮的概率"，超过 0.15 算猜亮。${w?`「${esc(w.label)}」的检验结果：`:""}</p>
+    ${w?`<figure class="fig reveal">${dots}<figcaption>带红圈的是猜错的。全猜"亮"或全猜"不亮"都只能得 0.5，所以 0.5 是瞎猜的水平。</figcaption></figure>`:""}
+    <figure class="fig reveal">${hist(a.score_edges.slice(0,-1),a.score_hist,i=>`${a.score_edges[i]}+`,i=>a.score_edges[i]<.65?"#8aa7d8":"#f3c26b",`${num(Object.values(a.methods).reduce((x,y)=>x+y,0))} 个名字的检测分数（逐段测 ${num(a.methods["逐段"]||0)} 个，其余是早期的整批测法）。低于 0.65 的在星座页里标为「难以命名」：特征可能是真的，只是一个短名字说不清。`)}</figure>
+    ${w?`<p class="txt reveal">「${esc(w.label)}」亮得最强的几句：</p><figure class="fig reveal">${w.samples.map(s=>`<div style="display:grid;grid-template-columns:70px 1fr;gap:14px;padding:8px 0;border-bottom:1px solid var(--hair);font:14.5px/1.7 var(--serif);color:var(--soft)"><span style="font:11px var(--mono);color:var(--amber)">${s.act.toFixed(1)}</span><span>${esc(s.text)}</span></div>`).join("")}
+      <figcaption>左边是激活强度。<a href="#/features?f=${w.feature}" style="color:var(--amber)">在星座页打开这个特征 →</a></figcaption></figure>`:""}</section>`;
+}
+function howMemory(d){
+  const m=d.memory;
+  return stepHead(8,"memory","Memory · 二手笔记","星表：AI 写的二手笔记")+`
+    <p class="txt reveal">星表里的 <b>${m.n}</b> 份主题记录（共 ${num(m.chars)} 字，最长的是「${esc(m.largest)}」）不是这个程序算出来的，而是另一个 AI 读完你的对话后压缩写成的。它方便查，但会漏、会抄错，也可能过时。关键事实，以原对话和原始文件为准。</p></section>`;
+}
+function howPrivacy(){
+  return stepHead(9,"privacy","Boundary · 边界","这些数据留在哪里")+`
+    <div class="rules reveal">
+      <div class="rule"><b>只在这台电脑上</b>网页服务只监听 <code>127.0.0.1</code>，请求的 Host 不是本机就直接拒绝。</div>
+      <div class="rule"><b>只读</b>页面以只读方式打开数据库，看不会改任何东西。</div>
+      <div class="rule"><b>代码和数据分开</b>代码仓库里只有代码和汇总方法，没有任何原文、样例或报告。</div>
+      <div class="rule"><b>算力在你自己的服务器</b>向量和特征在你的 GPU 服务器上算；按约定，个人原文不留在服务器硬盘上。</div></div></section>`;
+}
+
 /* ---------- the notebook drawer ---------- */
 function openDrawer(kind,html,url){
-  $("#dkind").innerHTML=kind;$("#dbody").innerHTML=html;$("#dbody").scrollTop=0;
+  $("#dkind").innerHTML=kind;$("#dbody").innerHTML=html;$("#dbody").scrollTop=0;$("#dnav").innerHTML="";
   const o=$("#dout");o.hidden=!url;if(url)o.href=url;
   const was=$("#drawer").classList.contains("open");
   $("#drawer").classList.add("open");if(mobile())$("#scrim").classList.add("open");
@@ -980,8 +1530,9 @@ async function openConversation(id,q){
   if(st){S.focus=st.i;if(!S.emph||!S.emph.has(st.i))fit([[st.x,st.y]],{maxK:Math.max(cam.k,2.4)})}
   let c;try{c=await api("/api/conversation?id="+encodeURIComponent(id))}catch(e){$("#dbody").innerHTML=`<div class="empty"><b>打不开</b>${esc(e.message)}</div>`;return}
   if(!location.hash.startsWith("#/c/"))return;
+  const w=words(q);q=w;
   const turns=c.turns.map(t=>{
-    const hit=q&&(t.prompt.includes(q)||t.answer.includes(q)),long=t.answer.length>1400;
+    const hit=w&&w.some(x=>t.prompt.includes(x)||t.answer.includes(x)),long=t.answer.length>1400;
     const prompt=t.pasted&&t.prompt.length>600?`<details><summary>粘贴的内容 · ${num(t.prompt.length)} 字</summary>${hl(t.prompt,q)}</details>`:hl(t.prompt,q);
     return `<div class="turn ${hit?"hit":""}" ${hit?"data-hit":""}>
       <div class="who"><span>${t.pasted?"你粘贴的":"你"}</span><span>${dot(t.ts)} ${t.ts?t.ts.slice(11,16):""}</span></div>
@@ -992,7 +1543,11 @@ async function openConversation(id,q){
   openDrawer(label(st),`<h1>${hl(c.title||"（无标题）",q)}</h1>${c.summary?`<p class="lede">${esc(c.summary)}</p>`:""}
     <div class="meta"><span>${span(c.first_ts,c.last_ts)}</span><span>${c.turns.length} 轮</span>${c.kinds.map(k=>`<span>#${esc(k)}</span>`).join("")}</div>${turns}`,c.url);
   $$(".expand").forEach(b=>b.addEventListener("click",()=>{b.previousElementSibling.classList.remove("clip");b.remove()}));
-  const first=$("#dbody [data-hit]");if(first&&first!==$("#dbody .turn"))setTimeout(()=>first.scrollIntoView({block:"start",behavior:"smooth"}),160);
+  setDnav(id);
+  const hits=$$("#dbody [data-hit]");hitAt=-1;
+  if(w&&hits.length){$("#dbody").insertAdjacentHTML("afterbegin",`<div class="hitbar">${w.slice(0,3).map(x=>`「<b>${esc(x)}</b>」`).join("")} 出现在 ${hits.length} 轮 · <span id="hitI">—</span> / ${hits.length}<span style="flex:1"></span><button id="hitUp" title="上一处 (N)">↑</button><button id="hitDn" title="下一处 (n)">↓</button></div>`);
+    $("#hitUp").addEventListener("click",()=>stepHit(-1));$("#hitDn").addEventListener("click",()=>stepHit(1));
+    if(hits[0]!==$("#dbody .turn"))setTimeout(()=>stepHit(1),160);else{hitAt=0;$("#hitI").textContent=1;hits[0].classList.add("cur")}}
 }
 async function openPack(topic,q){
   const head="<span>星表记录 · AI 整理，可能有误</span>";

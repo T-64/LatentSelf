@@ -120,11 +120,62 @@ def literal_conversations(con, query, ids, *, own=False):
     return found
 
 
+# Words that carry the question, not its topic. Two-character ones split anywhere; single characters only
+# split where they cannot be part of a word (particles) or are trimmed from the ends of a chunk.
+STOP_SPLIT = sorted("""怎么样 怎么办 怎么 如何 为什么 为啥 什么样 什么 哪些 哪个 哪里 是否 是不是 应该 可以 能不能 能否 有没有
+    有什么 关于 一下 一些 还是 或者 以及 我的 我们 你们 他们 自己 这个 那个 这些 那些 就是 但是 因为 所以 如果 的话
+    之前 之后 时候 的 了 吗 呢 吧 啊 呀 嘛""".split(),key=len,reverse=True)
+STOP_EDGE = set("我你他她它这那和与跟及在要想会能是有对把被给让就都也还又很太更最学去做用看买找说问")
+
+
+def split_terms(query, con=None):
+    """Topic words of a question, for when the whole phrase is too specific: 怎么学德语 → 德语.
+    With a database, candidates the user has never typed (at least twice) are dropped, so a wrongly trimmed
+    word such as 习方法 (from 学习方法) does not survive."""
+    if con is not None:
+        from ..search import matching_turns
+        typed = lambda t: len(matching_turns(con,t)[:2]) >= 2
+    else:
+        typed = lambda t: False
+    candidates = []
+    for chunk in re.split(r"[\s,，。.!！?？、;；:：/|\"'“”‘’()（）]+",query):
+        if not chunk:
+            continue
+        if not re.search(r"[\u3400-\u9fff]",chunk):
+            if len(chunk) >= 2:
+                candidates.append(chunk)
+            continue
+        for word in STOP_SPLIT:
+            chunk = chunk.replace(word," ")
+        for raw in chunk.split():
+            part = raw
+            while part and part[0] in STOP_EDGE:
+                part = part[1:]
+            while part and part[-1] in STOP_EDGE:
+                part = part[:-1]
+            # Trim only when the untrimmed chunk is not something the user actually wrote.
+            for piece in (raw,) if part == raw or typed(raw) else (raw,part):
+                if len(piece) >= 2:
+                    candidates.append(piece)
+                    if len(piece) >= 3:
+                        candidates += [x for x in (piece[:2],piece[-2:]) if x[0] not in STOP_EDGE and x[-1] not in STOP_EDGE]
+    terms = [t for t in dict.fromkeys(candidates) if t != query]
+    if con is not None:
+        terms = [t for t in terms if typed(t)]
+    return terms[:8]
+
+
 def search_page(con, query, *, own=False, sort="score", since=None, retrieve=None):
     from ..search import search
     retrieve = retrieve or search
     result = retrieve(con,query,since=since,own_only=own,sort="score")
+    split = []
+    if len(result["results"]) < 12 and (terms := split_terms(query,con)):
+        wider = retrieve(con,query,since=since,own_only=own,sort="score",terms=terms)
+        if len(wider["results"]) > len(result["results"]):
+            result, split = wider, terms
     rows = result["results"]
+    words = [query,*split]
     meta = summaries(con,[r["conv_id"] for r in rows])
     turn_ids = [s["turn_id"] for r in rows for s in r["snippets"]]
     pasted = set()
@@ -138,13 +189,15 @@ def search_page(con, query, *, own=False, sort="score", since=None, retrieve=Non
         for s in r["snippets"]:
             s["pasted"] = s["turn_id"] in pasted
         # Fused rank scores sit near 1/60 per route; a title or summary mention is worth roughly one route.
-        bonus = 0.03*(query in r["title"]) + 0.015*(query in r["summary"])
+        bonus = 0.03*any(w in r["title"] for w in words) + 0.015*any(w in r["summary"] for w in words)
         if r["snippets"] and all(s["pasted"] for s in r["snippets"]):
             bonus -= r["score"]/2
         r["rank"] = r["score"]+bonus
-    said = literal_conversations(con,query,[r["conv_id"] for r in rows],own=own)
+    said = set()
+    for w in [query,*[t for t in split if len(t)>=2]][:6]:
+        said |= literal_conversations(con,w,[r["conv_id"] for r in rows if r["conv_id"] not in said],own=own)
     for r in rows:
-        r["literal"] = r["conv_id"] in said or query in r["title"] or query in r["summary"]
+        r["literal"] = r["conv_id"] in said or any(w in r["title"] or w in r["summary"] for w in words)
     if sort=="time":
         # Newest-first over everything would surface weak vector neighbours; keep conversations that say the words.
         literal = [r for r in rows if r["literal"]]
@@ -155,7 +208,7 @@ def search_page(con, query, *, own=False, sort="score", since=None, retrieve=Non
     for r in rows:
         r.pop("first_prompt",None)
         r.pop("images",None)
-    return dict(query=query,notices=result["notices"],total=len(rows),results=rows[:PAGE])
+    return dict(query=query,notices=result["notices"],total=len(rows),results=rows[:PAGE],split=split)
 
 
 def conversation(con, cid):
@@ -252,7 +305,7 @@ class Features:
                     together=[dict(feature=f,label=labels.get(f),n=n) for f,n in co])
 
 
-def make_handler(db_path, memory_root, features, sky=None):
+def make_handler(db_path, memory_root, features, sky=None, explainer=None):
     index = (HERE/"index.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
@@ -293,6 +346,23 @@ def make_handler(db_path, memory_root, features, sky=None):
                         raise ValueError("empty query")
                     data = search_page(con,query,own=q.get("own")=="1",sort=q.get("sort","score"),since=q.get("since") or None)
                     data["memory"] = memory_packs(memory_root,query)[:4]
+                elif url.path=="/api/peek":
+                    from .explain import peek
+                    query = q.get("q","").strip()
+                    if not query:
+                        raise ValueError("empty query")
+                    data = peek(con,query,memory_root,features)
+                elif url.path in ("/api/explain","/api/explain/sample"):
+                    if explainer is None or (sky and sky.get() is None):
+                        data = dict(pending=True)
+                    else:
+                        data = explainer.page(con) if url.path=="/api/explain" else explainer.sample(con)
+                elif url.path=="/api/explain/search":
+                    from .explain import search_trace
+                    query = q.get("q","").strip()
+                    if not query:
+                        raise ValueError("empty query")
+                    data = search_trace(con,query)
                 elif url.path=="/api/browse":
                     data = browse(con,q.get("kind",""))
                 elif url.path=="/api/conversation":
@@ -322,12 +392,14 @@ def serve(port=8770, *, db_path=None, memory_root=None, run=DEFAULT_RUN):
     from .sky import Sky
     sky = Sky(db_path,Path(db_path).parent/"web")
     features = Features(db_path,run,sky)
+    from .explain import Explainer
+    explainer = Explainer(db_path,sky,features,memory_root)
 
     def warm():
         sky.load()
         features.places()
         features.together()
     threading.Thread(target=warm,daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features,sky))
+    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features,sky,explainer))
     print(f"LatentSelf → http://127.0.0.1:{port}",flush=True)
     server.serve_forever()

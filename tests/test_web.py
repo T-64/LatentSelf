@@ -11,7 +11,8 @@ from urllib.request import urlopen
 from tests.fakes import FakeLLM
 from latentself.db import connect
 from latentself.search import search
-from latentself.web.server import Features, conversation, make_handler, memory_pack, memory_packs, search_page
+from latentself.web.server import Features, conversation, make_handler, memory_pack, memory_packs, search_page, split_terms
+from latentself.web.explain import Explainer, peek, search_trace
 from latentself.web.sky import Sky, feature_stars, stars, tsne
 import numpy as np
 
@@ -149,6 +150,53 @@ class WebTest(unittest.TestCase):
         self.assertTrue(json.load(urlopen(base+"/api/sky"))["pending"])
         sky.load()
         self.assertEqual(len(json.load(urlopen(base+"/api/sky"))["stars"]), 3)
+
+
+    def test_split_terms_keeps_topic_words_the_user_has_typed(self):
+        self.assertIn("德语", split_terms("怎么学德语"))
+        self.assertEqual(split_terms("德国 TK 医保"), ["德国", "TK", "医保"])
+        self.assertEqual(split_terms("膝盖"), [])
+        self.assertEqual(split_terms("我的膝盖疼怎么办", self.con), ["膝盖"])  # 膝盖疼 was never typed
+
+    def test_search_falls_back_to_split_words(self):
+        def retrieve(con, query, **kwargs):
+            return search(con, query, indexes=[], llm=FakeLLM(lambda m: {}), **{"terms": [], **kwargs})
+        page = search_page(self.con, "我的膝盖疼怎么办", retrieve=retrieve)
+        self.assertEqual(page["split"], ["膝盖"])
+        self.assertIn("own", [r["conv_id"] for r in page["results"]])
+        self.assertTrue(next(r for r in page["results"] if r["conv_id"] == "own")["literal"])
+
+    def test_peek_and_search_trace(self):
+        found = peek(self.con, "膝盖", self.root/"t")
+        self.assertEqual((found["n"], found["ids"]), (2, ["own", "paste"]))
+        self.assertEqual([t["conv_id"] for t in found["titles"]], ["own"])
+        self.assertEqual([p["topic"] for p in found["packs"]], ["膝盖与运动损伤"])
+        self.assertEqual(peek(self.con, "我的膝盖疼怎么办", self.root/"t")["words"], ["膝盖"])
+        trace = search_trace(self.con, "膝盖")
+        self.assertEqual(trace["routes"]["orig_prompt"]["conversations"], 2)
+        self.assertEqual({r["conv_id"] for r in trace["top"]}, {"own", "paste"})
+        self.assertAlmostEqual(trace["top"][0]["score"], sum(1/(60+r) for r in trace["top"][0]["ranks"].values()), places=4)
+
+    def test_explain_route_reads_the_database(self):
+        self.add_embeddings()
+        sky = Sky(self.db, self.root/"web")
+        features = Features(self.db, "none", sky)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.db, self.root/"t", features, sky,
+                                                                    Explainer(self.db, sky, features, self.root/"t")))
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+        self.assertTrue(json.load(urlopen(base+"/api/explain"))["pending"])
+        sky.load()
+        page = json.load(urlopen(base+"/api/explain"))
+        self.assertEqual((page["sources"]["conversations"], page["sources"]["own"], page["sources"]["pasted"]), (3, 3, 1))
+        self.assertEqual(page["layout"]["n"], 3)
+        self.assertEqual(page["memory"]["n"], 1)  # folders starting with _ are not packs
+        sample = json.load(urlopen(base+"/api/explain/sample"))["points"]
+        self.assertEqual(len(sample), 3)
+        self.assertTrue(all(len(p["p"]) <= 50 for p in sample))
+        self.assertEqual(json.load(urlopen(base+"/api/explain/search?q="+quote("膝盖")))["query"], "膝盖")
 
 
 if __name__ == "__main__":
