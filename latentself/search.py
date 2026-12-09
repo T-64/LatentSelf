@@ -154,11 +154,12 @@ def route_depth(policy, route):
     return policy.get(f"{route}_threshold"), policy.get(f"{route}_floor",300)
 
 
-def keyword_routes(con, query, terms, eligible):
-    """Four keyword lists: the original words or expansion terms, in prompts/attachments or anywhere incl. answers."""
+def keyword_routes(con, query, terms, eligible, include_answers=True):
+    """Four keyword lists: the original words or expansion terms, in prompts/attachments or anywhere incl. answers.
+    include_answers=False keeps only the prompt lists."""
     routes = {}
     expansions = [t for t in terms if t != query]
-    for name,answers in (("prompt",False),("any",True)):
+    for name,answers in (("prompt",False),("any",True))[:2 if include_answers else 1]:
         routes["orig_"+name] = {t:1.0 for t in matching_turns(con,query,answers) if t in eligible}
         counts = defaultdict(float)
         for term in expansions:
@@ -325,10 +326,11 @@ def rank_conversations(keywords,vector,memberships):
 
 
 def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answers=False,terms=None,force_expand=False,
-           sort=None,llm=None,indexes=None,policy=None,reranker=None,top_k=None,cap=None,evidence_only=False):
+           sort=None,llm=None,indexes=None,policy=None,reranker=None,top_k=None,cap=None,evidence_only=False,own_only=False):
     """Return every fused candidate conversation. `cap` only limits how many rows are shown (and counted as
     omitted); strict mode judges all candidates. `answers` is kept for compatibility: answers are always a route.
-    evidence_only returns {conv_id: judge material} for every candidate in fused order (used by evaluation)."""
+    evidence_only returns {conv_id: judge material} for every candidate in fused order (used by evaluation).
+    own_only matches only the user's own typed words: no pasted turns, no answer text."""
     llm = llm or LocalLLM()
     policy = {**DEFAULT_POLICY,**(read_policy(con) if policy is None else policy)}
     sort = sort or ("time" if mode=="strict" else "score")
@@ -340,6 +342,8 @@ def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answe
         if bound:
             where.append(f"substr(ts,1,{len(bound)}){op}?")
             params.append(bound)
+    if own_only:
+        where.append("t.is_paste=0")
     if images_only:
         where.append("""EXISTS (SELECT 1 FROM attachment a WHERE a.turn_id=t.id AND path IS NOT NULL
                       AND (mime LIKE 'image/%' OR origin='live_frame'))""")
@@ -376,7 +380,7 @@ def search(con,query,*,mode="fast",images_only=False,since=None,until=None,answe
                 terms = []
                 notices.insert(0,"查询扩展服务不可用，使用原词。")
     terms = list(dict.fromkeys(t for t in (query,*terms) if t))
-    routes.update(keyword_routes(con,query,terms,eligible))
+    routes.update(keyword_routes(con,query,terms,eligible,include_answers=not own_only))
     if not any(routes.get(r) for r in ("text","image","semantic")):
         notices.insert(0,"仅关键词检索：当前查询没有可用的向量命中。")
     memberships = con.execute("SELECT conv_id,turn_id FROM turn_conv").fetchall()

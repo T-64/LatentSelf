@@ -5,6 +5,8 @@ from pathlib import Path
 
 DATA = Path(os.environ.get("LATENTSELF_DATA", "~/data")).expanduser()
 OUT = Path(os.environ.get("LATENTSELF_OUT", "~/t/_LatentSelf")).expanduser()
+# AI-compiled topic packs (<topic>/MEMORY.md), read-only.
+MEMORY = Path(os.environ.get("LATENTSELF_MEMORY", OUT.parent)).expanduser()
 DB_PATH = Path(os.environ.get("LATENTSELF_DB", DATA / "processed" / "latentself" / "ls.db")).expanduser()
 
 GEMINI_RAW = DATA / "raw" / "gemini"

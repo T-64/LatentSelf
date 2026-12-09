@@ -43,6 +43,14 @@ lself search '检索主题' --strict --images --since 2025-01 --until 2025-12 --
 
 默认检索提问及附件、Canvas 内容，`--answers` 同时检索回答。结果中的 `counts` 记录候选截断，`omitted_snippets` 记录每个对话省略的摘录数。模型离线时输出会说明降级原因。JSON 中的 `mode=unjudged` 表示候选仍待相关性判断。
 
+### 本机网页
+
+```bash
+lself web            # http://127.0.0.1:8770
+```
+
+一个页面里有三部分：搜索对话、AI 整理的记忆包（`$LATENTSELF_MEMORY/<主题>/MEMORY.md`，默认 `~/t`）和 SAE 特征。只监听回环地址，只读打开数据库。「只看我说的话」会排除粘贴的内容和回答。「最新」只保留原文里出现查询词的对话，按最后一次发言排序。回答按存档的 HTML 显示，先在浏览器里过滤成白名单标签再显示。
+
 ### GPU 服务
 
 先运行 `scripts/server/status.sh` 记录容器、原有 Qwen 服务和显存，再按需要启停。模型文件下载到 GPU 主机的 Hugging Face 缓存。服务角色分别为 `embed`（视觉向量）、`text`（对照模型）、`rerank` 和 `llm`。独立模型服务的端口仅发布到服务器回环地址。既有 Qwen 栈也需要满足相同的绑定要求。

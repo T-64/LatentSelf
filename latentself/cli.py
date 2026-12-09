@@ -471,6 +471,10 @@ def main(argv=None):
     s.set_defaults(f=cmd_write)
     from .mcp_server import main as mcp_main
     sub.add_parser("mcp",help="serve local read-only tools over stdio").set_defaults(f=lambda _:mcp_main())
+    s = sub.add_parser("web",help="open the local read-only web app (search, memory, features)")
+    s.add_argument("--port",type=int,default=8770)
+    s.add_argument("--run",default="9b-bf16-L24-card-turn_self",help="SAE run shown on the features page")
+    s.set_defaults(f=lambda a:__import__("latentself.web.server",fromlist=["serve"]).serve(a.port,run=a.run))
     s = sub.add_parser("titles",help="summarize new or changed conversations")
     s.add_argument("--limit",type=int)
     s.set_defaults(f=cmd_titles)

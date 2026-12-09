@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LatentSelf</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --paper:#f5f1e8;--card:#fbf9f4;--sunk:#ece6d8;--ink:#1c1a16;--soft:#4a453b;--muted:#7a7262;--line:#e0d8c7;
+  --accent:#a8361f;--accent-ink:#fff;--accent-soft:#f3e0d6;--mark:#f6d9781f;--mark-line:#d9a520;--good:#3f7d4e;--warn:#b07a17;
+  --serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --r:14px;--shadow:0 1px 0 #0000000a,0 8px 30px -12px #3a2a1033;
+}
+@media(prefers-color-scheme:dark){:root{
+  --paper:#14130f;--card:#1c1b16;--sunk:#24221c;--ink:#ede7d9;--soft:#cfc7b6;--muted:#968e7c;--line:#2f2c25;
+  --accent:#e2795c;--accent-ink:#1a0d08;--accent-soft:#3a221a;--mark:#e8b9381c;--mark-line:#c99a2a;--good:#7fc08f;--warn:#e0b45c;
+  --shadow:0 1px 0 #ffffff08,0 10px 30px -14px #000a;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.7 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(18px,4vw,44px)}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
+header.top.scrolled{border-bottom-color:var(--line)}
+.bar{display:flex;align-items:center;gap:22px;height:62px}
+.brand{display:flex;align-items:baseline;gap:9px;text-decoration:none;white-space:nowrap}
+.brand b{font:600 21px/1 var(--serif);letter-spacing:.01em}
+.brand b i{color:var(--accent);font-style:normal}
+.brand span{font-size:12px;color:var(--muted);letter-spacing:.2em}
+nav.tabs{display:flex;gap:4px;margin-left:auto}
+nav.tabs a{text-decoration:none;padding:7px 14px;border-radius:999px;color:var(--muted);font-size:14px;transition:background .15s,color .15s}
+nav.tabs a:hover{color:var(--ink);background:var(--sunk)}
+nav.tabs a.on{color:var(--ink);background:var(--sunk);font-weight:550}
+.mini{flex:1;max-width:440px;display:none}
+.mini.show{display:block}
+
+/* search box */
+.sbox{position:relative}
+.sbox input{width:100%;height:56px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  font:400 18px/1 var(--sans);padding:0 120px 0 54px;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s;outline:none}
+.sbox input:focus{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 14%,transparent),var(--shadow)}
+.sbox svg{position:absolute;left:20px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.sbox kbd{position:absolute;right:18px;top:50%;transform:translateY(-50%);font:12px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 7px;background:var(--paper)}
+.mini .sbox input{height:40px;font-size:15px;padding-left:40px;box-shadow:none;background:var(--card)}
+.mini .sbox svg{left:14px;width:16px}
+.mini .sbox kbd{display:none}
+
+/* home */
+.hero{padding:clamp(48px,11vh,120px) 0 36px;text-align:center}
+.hero h1{font:600 clamp(36px,6vw,64px)/1.12 var(--serif);margin:0 0 14px;letter-spacing:.02em}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero p.sub{color:var(--muted);margin:0 0 34px;font-size:15px}
+.hero .sbox{max-width:680px;margin:0 auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--soft);font-size:13px;text-decoration:none;transition:all .15s;white-space:nowrap}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip small{color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.tag{padding:1px 9px;font-size:12px;background:transparent}
+.section-h{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin:56px 0 18px;border-top:1px solid var(--ink);padding-top:14px}
+.section-h h2{font:600 20px/1.3 var(--serif);margin:0}
+.section-h span{color:var(--muted);font-size:13px}
+.river{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px 22px 10px;box-shadow:var(--shadow)}
+.river svg{display:block;width:100%;height:170px;overflow:visible}
+.river .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;padding:6px 2px 0;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:18px}
+.stats div{background:var(--card);padding:16px 18px}
+.stats b{display:block;font:600 26px/1.2 var(--serif);font-variant-numeric:tabular-nums}
+.stats span{color:var(--muted);font-size:12.5px}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(22px,4vw,48px);align-items:start}
+
+/* results */
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:26px 0 8px}
+.filters .count{color:var(--muted);font-size:13.5px;margin-right:auto}
+.filters .count b{color:var(--ink);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;background:var(--sunk);border-radius:999px;padding:3px}
+.seg button{padding:4px 13px;border-radius:999px;font-size:13px;color:var(--muted)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.switch{display:inline-flex;align-items:center;gap:9px;font-size:13.5px;color:var(--soft);cursor:pointer;user-select:none}
+.switch i{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;transition:background .2s}
+.switch i:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;transition:transform .2s;box-shadow:0 1px 2px #0003}
+.switch.on i{background:var(--accent)}.switch.on i:after{transform:translateX(14px)}
+.notice{font-size:13px;color:var(--warn);margin:4px 0 0}
+.results{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 22px 16px;box-shadow:var(--shadow);transition:transform .15s,border-color .15s;cursor:pointer;animation:rise .35s both}
+.card:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));transform:translateY(-1px)}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.card .meta .src{letter-spacing:.06em;text-transform:uppercase;font-size:11px}
+.card h3{font:600 19px/1.45 var(--serif);margin:6px 0 4px}
+.card p.sum{margin:0;color:var(--soft);font-size:14px}
+.snip{margin:12px 0 0;padding:2px 0 2px 14px;border-left:2px solid var(--line);color:var(--soft);font:15px/1.75 var(--serif);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.snip.own{border-left-color:var(--accent)}
+.snip .who{font:12px var(--sans);color:var(--muted);margin-right:6px}
+.card .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+mark{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--mark-line) 45%,transparent) 0);color:inherit;padding:0 1px}
+aside.side{position:sticky;top:84px;display:flex;flex-direction:column;gap:14px}
+.side h4{font:600 13px/1 var(--sans);color:var(--muted);letter-spacing:.14em;margin:30px 0 4px}
+.pack{display:block;text-align:left;width:100%;background:var(--accent-soft);border-radius:var(--r);padding:16px 18px;cursor:pointer;border:1px solid transparent;transition:border-color .15s}
+.pack:hover{border-color:var(--accent)}
+.pack b{font:600 17px/1.4 var(--serif);display:block}
+.pack small{color:var(--muted);font-size:12px}
+.pack p{margin:8px 0 0;font-size:13.5px;color:var(--soft);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.more{display:block;margin:22px auto 0;color:var(--muted);font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:70px 0}
+.empty b{display:block;font:600 22px var(--serif);color:var(--ink);margin-bottom:6px}
+
+/* recent list */
+.list{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:16px;padding:14px 4px;border-bottom:1px solid var(--line);text-align:left;width:100%;cursor:pointer;transition:background .15s}
+.row:hover{background:var(--sunk)}
+.row time{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;padding-top:3px}
+.row b{font:600 16px/1.45 var(--serif);display:block}
+.row span{color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.digest{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;font-size:14px;box-shadow:var(--shadow)}
+.digest .md h2{font-size:15px;margin:14px 0 6px}
+.digest .md :first-child{margin-top:0}
+
+/* memory + features grids */
+.lead{color:var(--soft);max-width:720px;margin:10px 0 0}
+h1.page{font:600 clamp(30px,4.5vw,46px)/1.15 var(--serif);margin:48px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:22px}
+.tile{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s,border-color .15s;display:flex;flex-direction:column;gap:6px;animation:rise .35s both;min-width:0}
+.tile:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));transform:translateY(-1px)}
+.tile b{font:600 17px/1.4 var(--serif);overflow-wrap:anywhere}
+.tile p{margin:0;color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .foot{margin-top:auto;padding-top:8px;display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meter{flex:1;height:5px;border-radius:9px;background:var(--sunk);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:9px;background:var(--good)}
+.meter i.mid{background:var(--warn)}.meter i.low{background:var(--accent)}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:26px}
+.tools input{height:38px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font:inherit;min-width:220px;outline:none}
+.tools input:focus{border-color:var(--accent)}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:#1a120a55;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(820px,100vw);background:var(--paper);z-index:41;transform:translateX(102%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s;display:flex;flex-direction:column;box-shadow:-20px 0 60px -20px #0006}
+.drawer.open{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.dhead{display:flex;align-items:center;gap:12px;padding:14px clamp(18px,4vw,40px);border-bottom:1px solid var(--line)}
+.dhead .x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.dhead .x:hover{background:var(--sunk);color:var(--ink)}
+.dhead a.out{margin-left:auto;font-size:13px;color:var(--accent);text-decoration:none;white-space:nowrap}
+.dbody{overflow-y:auto;padding:26px clamp(18px,4vw,40px) 80px;flex:1;overscroll-behavior:contain}
+.dbody h1{font:600 clamp(24px,3.4vw,32px)/1.3 var(--serif);margin:0 0 8px}
+.dbody .lede{color:var(--soft);margin:0 0 6px}
+.dbody .meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums}
+.turn{margin-top:34px}
+.turn .q{font:17px/1.85 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere;padding-left:16px;border-left:3px solid var(--accent)}
+.turn .q.paste{border-left-color:var(--line);color:var(--soft);font-size:14.5px}
+.turn .who{font-size:12px;color:var(--muted);margin:0 0 6px;display:flex;gap:10px;font-variant-numeric:tabular-nums}
+.turn .files{font-size:12.5px;color:var(--muted);margin-top:6px}
+.turn .a{margin-top:16px;padding:16px 20px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);font-size:14.5px;color:var(--soft);position:relative}
+.turn .a.clip{max-height:340px;overflow:hidden}
+.turn .a.clip:after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--card));border-radius:0 0 var(--r) var(--r)}
+.expand{margin-top:8px;font-size:13px;color:var(--accent)}
+.turn.hit .q{background:linear-gradient(90deg,var(--accent-soft),transparent 70%)}
+.md h1,.md h2,.md h3,.md h4{font-family:var(--serif);line-height:1.4;margin:1.3em 0 .5em;color:var(--ink)}
+.md h1{font-size:1.5em}.md h2{font-size:1.25em;border-top:1px solid var(--line);padding-top:.8em}.md h3{font-size:1.08em}.md h4{font-size:1em}
+.md p{margin:.6em 0}.md ul,.md ol{padding-left:1.4em;margin:.5em 0}.md li{margin:.2em 0}
+.md blockquote{margin:.8em 0;padding:.2em 1em;border-left:3px solid var(--line);color:var(--muted)}
+.md code{font:.88em var(--mono);background:var(--sunk);padding:.1em .35em;border-radius:5px}
+.md pre{background:var(--sunk);padding:12px 14px;border-radius:10px;overflow-x:auto}.md pre code{background:none;padding:0}
+.md table{border-collapse:collapse;display:block;overflow-x:auto;font-size:.92em;margin:.8em 0}
+.md th,.md td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--sunk)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+.md sup.ref{font-size:.7em;color:var(--muted);font-family:var(--mono)}
+.md a{color:var(--accent)}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
+.quote{margin:14px 0 0;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;font:15px/1.75 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.quote .m{display:flex;justify-content:space-between;gap:10px;font:12px var(--sans);color:var(--muted);margin-bottom:4px}
+.quote .m button{color:var(--accent)}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:20px 0}
+.kv div{background:var(--card);padding:12px 14px}.kv b{display:block;font:600 20px/1.3 var(--serif);font-variant-numeric:tabular-nums}.kv span{font-size:12px;color:var(--muted)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:56px;margin-top:10px}
+.spark i{flex:1;background:var(--accent);opacity:.75;border-radius:2px 2px 0 0;min-height:2px}
+h5{font:600 12px var(--sans);letter-spacing:.14em;color:var(--muted);margin:30px 0 4px}
+
+/* skeleton */
+.sk{background:linear-gradient(90deg,var(--sunk) 0,var(--line) 40%,var(--sunk) 80%);background-size:300% 100%;animation:sh 1.3s infinite linear;border-radius:var(--r);height:132px}
+@keyframes sh{to{background-position:-300% 0}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:60px 0 40px}
+@media(max-width:860px){
+  .two{grid-template-columns:1fr}aside.side{position:static}
+  .stats,.kv{grid-template-columns:repeat(2,1fr)}
+  .bar{gap:12px}.brand span{display:none}.mini{max-width:none}
+  nav.tabs a{padding:6px 10px}
+}
+@media(max-width:560px){.mini.show+nav.tabs{display:none}.sbox input{font-size:16px;padding-right:22px}.sbox kbd{display:none}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="wrap bar">
+    <a class="brand" href="#/"><b>Latent<i>Self</i></b><span>潜在的自己</span></a>
+    <form class="mini" id="miniForm" role="search"><div class="sbox">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="miniQ" type="search" placeholder="搜索" aria-label="搜索对话"><kbd>/</kbd></div></form>
+    <nav class="tabs" id="tabs">
+      <a href="#/" data-tab="home">搜索</a><a href="#/memory" data-tab="memory">记忆</a><a href="#/features" data-tab="features">特征</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="view"></main>
+<footer>只在本机运行 · 数据只读 · 127.0.0.1</footer>
+<div class="scrim" id="scrim"></div>
+<section class="drawer" id="drawer" aria-modal="true" role="dialog" aria-label="详情">
+  <div class="dhead"><button class="x" id="close" aria-label="关闭"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <span id="dkind" style="font-size:13px;color:var(--muted)"></span><a class="out" id="dout" target="_blank" rel="noopener" hidden>打开原对话 ↗</a></div>
+  <div class="dbody" id="dbody"></div>
+</section>
+<script>
+const $=s=>document.querySelector(s);
+const view=$("#view");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+function hl(text,q){const t=esc(text);if(!q)return t;const e=esc(q);return t.replace(new RegExp(reEsc(e),"g"),m=>`<mark>${m}</mark>`)}
+const num=n=>Number(n||0).toLocaleString("zh-CN");
+function day(ts){if(!ts)return"日期未知";const d=new Date(ts);if(isNaN(d))return ts.slice(0,10);return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`}
+function short(ts){if(!ts)return"—";const d=new Date(ts);return isNaN(d)?ts.slice(0,10):`${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")}`}
+const SRC={gemini:"Gemini",aistudio:"AI Studio"};
+const srcOf=id=>id.startsWith("aistudio:")?"AI Studio":"Gemini";
+const cache=new Map();
+async function api(path){if(cache.has(path))return cache.get(path);const p=fetch(path).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j});cache.set(path,p);p.catch(()=>cache.delete(path));return p}
+
+/* tiny markdown: escape first, then structure */
+function inline(s){
+  return s.replace(/`([^`]+)`/g,"<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g,"$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[((?:i|A|C|c|PROFILE)[^\]]{0,60})\]/g,'<sup class="ref">[$1]</sup>');
+}
+function md(src,q){
+  const lines=esc(src).split("\n");let out=[],i=0;
+  const H=s=>q?s.replace(new RegExp(reEsc(esc(q)),"g"),m=>`<mark>${m}</mark>`):s;
+  while(i<lines.length){
+    let l=lines[i];
+    if(/^```/.test(l)){let b=[];i++;while(i<lines.length&&!/^```/.test(lines[i]))b.push(lines[i++]);i++;out.push(`<pre><code>${b.join("\n")}</code></pre>`);continue}
+    let m;
+    if(m=l.match(/^(#{1,4})\s+(.*)/)){const n=m[1].length;out.push(`<h${n} id="h${out.length}">${H(inline(m[2]))}</h${n}>`);i++;continue}
+    if(/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(l)){out.push("<hr>");i++;continue}
+    if(/^\|/.test(l)){let rows=[];while(i<lines.length&&/^\|/.test(lines[i]))rows.push(lines[i++]);
+      const cells=r=>r.replace(/^\||\|$/g,"").split("|").map(c=>H(inline(c.trim())));
+      const body=rows.filter(r=>!/^\|[\s:|-]+\|?$/.test(r));
+      out.push("<table>"+body.map((r,k)=>"<tr>"+cells(r).map(c=>k?`<td>${c}</td>`:`<th>${c}</th>`).join("")+"</tr>").join("")+"</table>");continue}
+    if(/^&gt;\s?/.test(l)){let b=[];while(i<lines.length&&/^&gt;\s?/.test(lines[i]))b.push(lines[i++].replace(/^&gt;\s?/,""));out.push(`<blockquote>${H(inline(b.join("<br>")))}</blockquote>`);continue}
+    if(/^\s*([-*+]|\d+[.)])\s+/.test(l)){const ord=/^\s*\d/.test(l);let b=[];
+      while(i<lines.length&&/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]))b.push(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/,""));
+      out.push(`<${ord?"ol":"ul"}>`+b.map(x=>`<li>${H(inline(x))}</li>`).join("")+`</${ord?"ol":"ul"}>`);continue}
+    if(!l.trim()){i++;continue}
+    let b=[];while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|```|\||&gt;|\s*([-*+]|\d+[.)])\s)/.test(lines[i]))b.push(lines[i++]);
+    if(!b.length){b.push(l);i++}
+    out.push(`<p>${H(inline(b.join("<br>")))}</p>`);
+  }
+  return `<div class="md">${out.join("")}</div>`;
+}
+
+/* answer HTML: parse inert, keep an allowlist of tags, drop every attribute except safe links */
+const KEEP=new Set("P BR STRONG B EM I U S UL OL LI H1 H2 H3 H4 H5 H6 TABLE THEAD TBODY TR TH TD BLOCKQUOTE CODE PRE HR SUP SUB A SPAN DIV".split(" "));
+function clean(html,q){
+  const doc=new DOMParser().parseFromString(html,"text/html"),out=document.createElement("div");out.className="md";
+  const re=q?new RegExp(reEsc(q),"g"):null;
+  const walk=(src,dst)=>{for(const n of src.childNodes){
+    if(n.nodeType===3){
+      if(!re||!n.data.includes(q)){dst.append(n.data);continue}
+      let last=0;n.data.replace(re,(m,at)=>{dst.append(n.data.slice(last,at));const k=document.createElement("mark");k.textContent=m;dst.append(k);last=at+m.length});dst.append(n.data.slice(last));continue}
+    if(n.nodeType!==1)continue;
+    const tag=n.tagName;if(tag==="SCRIPT"||tag==="STYLE")continue;
+    if(!KEEP.has(tag)){walk(n,dst);continue}
+    const el=document.createElement(tag==="DIV"||tag==="SPAN"?"span":tag);
+    if(tag==="DIV")el.style.display="block";
+    if(tag==="A"){const h=n.getAttribute("href")||"";if(/^https?:\/\//.test(h)){el.href=h;el.target="_blank";el.rel="noopener noreferrer"}}
+    walk(n,el);dst.append(el)}};
+  walk(doc.body,out);return out.outerHTML;
+}
+
+/* routing */
+function route(){
+  const h=location.hash.slice(1)||"/";const [path,qs]=h.split("?");return {path,params:new URLSearchParams(qs||"")}
+}
+function go(path,params){const s=params?new URLSearchParams(params).toString():"";location.hash=path+(s?"?"+s:"")}
+function setTab(t,mini){document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.tab===t));$("#miniForm").classList.toggle("show",!!mini)}
+window.addEventListener("hashchange",render);
+window.addEventListener("scroll",()=>$("#top").classList.toggle("scrolled",scrollY>4),{passive:true});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("#drawer").classList.contains("open"))return closeDrawer();
+  if(e.key==="/"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();($("#bigQ")||$("#miniQ")).focus()}
+});
+$("#miniForm").addEventListener("submit",e=>{e.preventDefault();const q=$("#miniQ").value.trim();if(q){const p=route().params;go("/search",{q,own:p.get("own")||"0",sort:p.get("sort")||"score",since:p.get("since")||""})}});
+
+function searchBox(id,val=""){
+  return `<form class="sbox" id="${id}Form" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  <input id="${id}" type="search" value="${esc(val)}" placeholder="比如：膝盖、德语、换汇、那部电影…" aria-label="搜索对话" autocomplete="off"><kbd>/ 聚焦</kbd></form>`
+}
+function bindBox(id){const f=$("#"+id+"Form");f&&f.addEventListener("submit",e=>{e.preventDefault();const q=$("#"+id).value.trim();if(q)go("/search",{q,own:"0",sort:"score",since:""})})}
+
+async function render(){
+  const {path,params}=route();
+  if(path.startsWith("/c/")){openConversation(decodeURIComponent(path.slice(3)),params.get("q"));return}
+  closeDrawer(true);
+  if(path==="/search")return renderSearch(params);
+  if(path==="/browse")return renderBrowse(params.get("k")||"");
+  if(path==="/memory")return renderMemory(params.get("t"));
+  if(path==="/features")return renderFeatures(params);
+  return renderHome();
+}
+
+/* home */
+async function renderHome(){
+  setTab("home",false);
+  view.innerHTML=`<section class="hero"><h1>问问<em>过去的</em>自己</h1><p class="sub" id="sub">正在读取…</p>${searchBox("bigQ")}<div class="chips" id="themes"></div></section><div id="homeBody"></div>`;
+  bindBox("bigQ");$("#bigQ").focus();
+  const d=await api("/api/overview");
+  $("#sub").textContent=`${num(d.conversations)} 段对话，${num(d.own_turns)} 句你自己打的字 · ${short(d.first)} 至 ${short(d.last)}`;
+  $("#themes").innerHTML=d.themes.filter(([k])=>k!=="其他").map(([k,n])=>`<a class="chip" href="#/browse?k=${encodeURIComponent(k)}"><span>${esc(k)}</span><small>${n}</small></a>`).join("");
+  const max=Math.max(...d.months.map(m=>m.n)),W=1000,H=150,bw=W/d.months.length;
+  const bars=d.months.map((m,i)=>{const h=Math.max(2,m.n/max*H);return `<rect x="${(i*bw+bw*.18).toFixed(1)}" y="${H-h}" width="${(bw*.64).toFixed(1)}" height="${h}" rx="2" fill="var(--accent)" opacity="${i>=d.months.length-3?1:.55}"><title>${m.m}：${m.n} 段</title></rect>`}).join("");
+  const years=[...new Set(d.months.map(m=>m.m.slice(0,4)))];
+  $("#homeBody").innerHTML=`
+  <div class="section-h"><h2>对话的河流</h2><span>每月新开的对话</span></div>
+  <div class="river"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="每月对话数">${bars}</svg>
+  <div class="axis">${years.map(y=>`<span>${y}</span>`).join("")}</div></div>
+  <div class="stats"><div><b>${num(d.conversations)}</b><span>段对话</span></div><div><b>${num(d.turns)}</b><span>轮提问</span></div>
+  <div><b>${num(d.own_turns)}</b><span>句是你自己打的</span></div><div><b>${d.months.length}</b><span>个月</span></div></div>
+  <div class="two"><section><div class="section-h"><h2>最近聊过</h2><span>按最后一次发言</span></div><div class="list">
+  ${d.recent.map(r=>`<button class="row" data-c="${esc(r.conv_id)}"><time>${short(r.last_ts)}</time><div><b>${esc(r.title||"（无标题）")}</b><span>${esc(r.summary||"")}</span></div></button>`).join("")}
+  </div></section><section>${d.digest?`<div class="section-h"><h2>${esc(d.digest.period)} 回顾</h2><span>AI 汇总</span></div><div class="digest">${md(d.digest.body_md.replace(/\s*\[c:[^\]]+\]/g,"").split("\n").slice(0,22).join("\n"))}</div>`:""}</section></div>`;
+  bindRows();
+}
+function bindRows(q){document.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>go("/c/"+encodeURIComponent(b.dataset.c),q?{q}:null)))}
+
+/* search */
+async function renderSearch(p){
+  const q=p.get("q")||"",own=p.get("own")==="1",sort=p.get("sort")||"score",since=p.get("since")||"";
+  setTab("home",true);$("#miniQ").value=q;document.title=q+" · LatentSelf";
+  const ranges=[["","全部"],[iso(-365),"近一年"],[iso(-90),"近三个月"]];
+  const curRange=ranges.find(r=>r[0]===since)?since:"";
+  view.innerHTML=`<div class="filters">
+    <span class="count" id="count">正在搜索「${esc(q)}」…</span>
+    <label class="switch ${own?"on":""}" id="own"><i></i>只看我说的话</label>
+    <div class="seg" id="range">${ranges.map(([v,t])=>`<button data-v="${v}" class="${v===curRange?"on":""}">${t}</button>`).join("")}</div>
+    <div class="seg" id="sort"><button data-v="score" class="${sort==="score"?"on":""}">相关</button><button data-v="time" class="${sort==="time"?"on":""}">最新</button></div>
+  </div><div id="notes"></div>
+  <div class="two"><section class="results" id="res">${'<div class="sk"></div>'.repeat(4)}</section><aside class="side" id="side"></aside></div>`;
+  const nav=o=>go("/search",{q,own:own?"1":"0",sort,since,...o});
+  $("#own").addEventListener("click",()=>nav({own:own?"0":"1"}));
+  $("#range").addEventListener("click",e=>e.target.dataset.v!==undefined&&nav({since:e.target.dataset.v}));
+  $("#sort").addEventListener("click",e=>e.target.dataset.v&&nav({sort:e.target.dataset.v}));
+  let d;
+  try{d=await api(`/api/search?${new URLSearchParams({q,own:own?"1":"0",sort,since})}`)}
+  catch(err){$("#res").innerHTML=`<div class="empty"><b>搜索出错</b>${esc(err.message)}</div>`;return}
+  if(route().params.get("q")!==q)return;
+  $("#count").innerHTML=sort==="time"?`<b>${num(d.total)}</b> 段对话说到「${esc(q)}」，最近的在前`:`<b>${num(d.total)}</b> 段相关对话${d.total>d.results.length?`，最相关的 ${d.results.length} 段`:""}`;
+  $("#notes").innerHTML=d.notices.map(n=>`<p class="notice">${esc(n)}</p>`).join("");
+  $("#res").innerHTML=d.results.length?d.results.map((r,i)=>card(r,i,q)).join(""):`<div class="empty"><b>没有找到</b>${own?"试试关掉「只看我说的话」":"换个说法试试"}</div>`;
+  bindRows(q);
+  $("#side").innerHTML=d.memory.length?`<h4>AI 整理过的记忆</h4>`+d.memory.map(m=>`<button class="pack" data-t="${esc(m.topic)}"><b>${esc(m.topic)}</b><small>提到 ${m.hits>=20?"（主题）":m.hits+" 次"} · ${num(m.chars)} 字</small><p>${hl(m.excerpt.replace(/[#>*|]/g," "),q)}</p></button>`).join(""):"";
+  document.querySelectorAll(".pack").forEach(b=>b.addEventListener("click",()=>openPack(b.dataset.t,q)));
+}
+function span(a,b){const x=day(a),y=day(b);if(!b||x===y)return x;const [ya]=x.split("年");return y.startsWith(ya+"年")?x+" – "+y.slice(ya.length+1):x+" – "+y}
+function card(r,i,q){return `
+    <button class="card" data-c="${esc(r.conv_id)}" style="animation-delay:${Math.min(i,10)*30}ms">
+      <div class="meta"><span>${span(r.first_ts,r.last_ts)}</span><span class="src">${srcOf(r.conv_id)}</span><span>${r.n_turns} 轮</span>${r.hits?`<span>${r.hits} 处命中</span>`:""}</div>
+      <h3>${hl(r.title||"（无标题）",q)}</h3>${r.summary?`<p class="sum">${hl(r.summary,q)}</p>`:""}
+      ${r.snippets.slice(0,2).map(s=>`<p class="snip ${s.pasted?"":"own"}"><span class="who">${s.pasted?"粘贴":"你"}</span>${hl(s.text,q)}</p>`).join("")}
+      ${r.kinds.length?`<div class="tags">${r.kinds.map(k=>`<span class="chip tag">${esc(k)}</span>`).join("")}</div>`:""}
+    </button>`}
+async function renderBrowse(k){
+  setTab("home",true);document.title=k+" · LatentSelf";
+  view.innerHTML=`<h1 class="page">${esc(k)}</h1><p class="lead" id="bl">读取中…</p><section class="results" id="res" style="max-width:780px">${'<div class="sk"></div>'.repeat(3)}</section>`;
+  const d=await api("/api/browse?kind="+encodeURIComponent(k));
+  $("#bl").textContent=`${num(d.total)} 段对话被归到这个主题，最近的在前${d.total>d.results.length?`（显示 ${d.results.length} 段）`:""}。`;
+  $("#res").innerHTML=d.results.map((r,i)=>card(r,i)).join("");bindRows();
+}
+function iso(days){const d=new Date(Date.now()+days*864e5);return d.toISOString().slice(0,10)}
+
+/* drawer */
+function openDrawer(kind,html,url){
+  $("#dkind").textContent=kind;$("#dbody").innerHTML=html;$("#dbody").scrollTop=0;
+  const o=$("#dout");o.hidden=!url;if(url)o.href=url;
+  $("#drawer").classList.add("open");$("#scrim").classList.add("open");document.body.style.overflow="hidden";
+}
+function closeDrawer(silent){
+  if(!$("#drawer").classList.contains("open"))return;
+  $("#drawer").classList.remove("open");$("#scrim").classList.remove("open");document.body.style.overflow="";
+  if(!silent&&location.hash.startsWith("#/c/"))history.length>1?history.back():go("/");
+}
+$("#close").addEventListener("click",()=>closeDrawer());$("#scrim").addEventListener("click",()=>closeDrawer());
+
+async function openConversation(id,q){
+  if(!view.innerHTML)renderHome();
+  openDrawer(srcOf(id)+" 对话",'<div class="sk" style="height:60px"></div><div class="sk" style="margin-top:20px;height:240px"></div>');
+  let c;try{c=await api("/api/conversation?id="+encodeURIComponent(id))}catch(e){$("#dbody").innerHTML=`<div class="empty"><b>打不开</b>${esc(e.message)}</div>`;return}
+  const turns=c.turns.map((t,i)=>{
+    const hit=q&&(t.prompt.includes(q)||t.answer.includes(q));
+    const long=t.answer.length>1400;
+    const prompt=t.pasted&&t.prompt.length>600?`<details><summary style="cursor:pointer;color:var(--muted);font:13px var(--sans)">粘贴的内容 · ${num(t.prompt.length)} 字</summary>${hl(t.prompt,q)}</details>`:hl(t.prompt,q);
+    return `<div class="turn ${hit?"hit":""}" ${hit?'data-hit':""}>
+      <div class="who"><span>${t.pasted?"你粘贴的":"你"}</span><span>${short(t.ts)} ${t.ts?t.ts.slice(11,16):""}</span></div>
+      <div class="q ${t.pasted?"paste":""}">${prompt||'<span style="color:var(--muted)">（无文字）</span>'}</div>
+      ${t.files.length?`<div class="files">📎 ${t.files.map(esc).join(" · ")}</div>`:""}
+      ${t.answer||t.html?`<div class="a ${long?"clip":""}">${t.html?clean(t.html,q):md(t.answer,q)}${t.answer_omitted&&!t.html?`<p style="color:var(--muted)">（后面还有 ${num(t.answer_omitted)} 字，见原对话）</p>`:""}</div>${long?'<button class="expand">展开全文</button>':""}`:""}
+    </div>`}).join("");
+  openDrawer(srcOf(id)+" 对话",`<h1>${hl(c.title||"（无标题）",q)}</h1>${c.summary?`<p class="lede">${esc(c.summary)}</p>`:""}
+    <div class="meta"><span>${span(c.first_ts,c.last_ts)}</span><span>${c.turns.length} 轮</span>${c.kinds.map(k=>`<span>#${esc(k)}</span>`).join("")}</div>${turns}`,c.url);
+  document.querySelectorAll(".expand").forEach(b=>b.addEventListener("click",()=>{b.previousElementSibling.classList.remove("clip");b.remove()}));
+  const first=$("#dbody [data-hit]");if(first&&first!==$("#dbody .turn"))setTimeout(()=>first.scrollIntoView({block:"start",behavior:"smooth"}),120);
+}
+
+async function openPack(topic,q){
+  openDrawer("记忆包",'<div class="sk" style="height:300px"></div>');
+  const m=await api("/api/memory?topic="+encodeURIComponent(topic));
+  const html=md(m.text,q);
+  openDrawer("记忆包 · AI 整理，可能有误",`<div id="packBody">${html}</div>`);
+  const hs=[...document.querySelectorAll("#packBody h2,#packBody h3")].filter(h=>h.tagName==="H2");
+  if(hs.length>2){const toc=document.createElement("div");toc.className="toc";toc.innerHTML=hs.map(h=>`<button class="chip" data-h="${h.id}">${esc(h.textContent.slice(0,16))}</button>`).join("");
+    $("#packBody .md").insertBefore(toc,$("#packBody .md").children[1]||null);
+    toc.addEventListener("click",e=>{const b=e.target.closest("[data-h]");b&&document.getElementById(b.dataset.h).scrollIntoView({behavior:"smooth"})})}
+  const mk=q&&$("#packBody mark");if(mk)setTimeout(()=>mk.scrollIntoView({block:"center",behavior:"smooth"}),150);
+}
+
+/* memory */
+async function renderMemory(open){
+  setTab("memory",true);document.title="记忆 · LatentSelf";
+  view.innerHTML=`<h1 class="page">记忆</h1><p class="lead">AI 从你的对话里整理出的主题记忆包。是压缩过的二手材料，可能有错——关键事实以原对话和原始文件为准。</p><div class="grid" id="g"></div>`;
+  const d=await api("/api/memory");
+  $("#g").innerHTML=d.packs.map((p,i)=>`<button class="tile" data-t="${esc(p.topic)}" style="animation-delay:${i*20}ms"><b>${esc(p.topic)}</b><p>${esc(p.excerpt.replace(/^#.*\n/,"").replace(/[#>*|]/g," ").trim())}</p><div class="foot"><span>${num(p.chars)} 字</span></div></button>`).join("");
+  document.querySelectorAll(".tile").forEach(b=>b.addEventListener("click",()=>openPack(b.dataset.t)));
+  if(open)openPack(open);
+}
+
+/* features */
+let FEATS=null;
+async function renderFeatures(p){
+  setTab("features",true);document.title="特征 · LatentSelf";
+  const mode=p.get("m")||"z";
+  view.innerHTML=`<h1 class="page">你说话的特征</h1>
+  <p class="lead">一个语言模型读了你打的每一句话，内部有几万个"特征"会亮起。下面是在你的话里比在别人的话里亮得明显更多的那些，名字由模型起。<b>检测分数</b>是名字靠不靠得住：拿名字去猜没见过的片段，猜中多少（50% 等于瞎猜）。</p>
+  <div class="tools"><div class="seg" id="mode">
+    <button data-v="z">最有你的特色</button><button data-v="ok">名字靠谱</button><button data-v="freq">最常出现</button><button data-v="bad">难以命名</button></div>
+    <input id="ff" type="search" placeholder="筛选名称…" aria-label="筛选特征"><span id="fc" style="color:var(--muted);font-size:13px"></span></div>
+  <div class="grid" id="g">${'<div class="sk"></div>'.repeat(8)}</div>`;
+  document.querySelectorAll("#mode button").forEach(b=>b.classList.toggle("on",b.dataset.v===mode));
+  $("#mode").addEventListener("click",e=>e.target.dataset.v&&go("/features",{m:e.target.dataset.v}));
+  FEATS=FEATS||(await api("/api/features")).features;
+  const pick={z:f=>true,ok:f=>f.score>=.8,freq:f=>true,bad:f=>f.score!=null&&f.score<.65}[mode];
+  const key={freq:f=>-f.freq_self}[mode]||(f=>-f.enrich_z);
+  const list=FEATS.filter(pick).sort((a,b)=>key(a)-key(b));
+  const draw=()=>{const q=$("#ff").value.trim().toLowerCase();const shown=list.filter(f=>!q||f.label.toLowerCase().includes(q)).slice(0,240);
+    $("#fc").textContent=`${shown.length} / ${list.length}`;
+    $("#g").innerHTML=shown.map((f,i)=>{const s=f.score,c=s==null?"":s>=.8?"":s>=.65?"mid":"low";
+      return `<button class="tile" data-f="${f.feature}" style="animation-delay:${Math.min(i,24)*15}ms"><b>${esc(f.label)}</b><p>${esc(f.label_note||"")}</p>
+      <div class="foot"><span title="检测分数">${s==null?"未测":Math.round(s*100)+"%"}</span><span class="meter"><i class="${c}" style="width:${s==null?0:Math.max(0,(s-.5)*200)}%"></i></span><span title="特有程度">z ${f.enrich_z.toFixed(1)}</span></div></button>`}).join("");
+    document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>openFeature(+b.dataset.f)))};
+  $("#ff").addEventListener("input",draw);draw();
+}
+async function openFeature(id){
+  openDrawer("特征 #"+id,'<div class="sk" style="height:80px"></div><div class="sk" style="margin-top:20px;height:300px"></div>');
+  const f=await api("/api/feature?id="+id),meta=(FEATS||[]).find(x=>x.feature===id)||{};
+  const mx=Math.max(...f.months.map(m=>m[1]));
+  openDrawer("特征 #"+id,`<h1>${esc(f.label)}</h1><p class="lede">${esc(f.label_note||"")}</p>
+    <div class="kv"><div><b>${meta.score==null?"未测":Math.round(meta.score*100)+"%"}</b><span>检测分数${meta.method?"（"+meta.method+"）":""}</span></div>
+    <div><b>${f.enrich_z.toFixed(1)}</b><span>特有程度 z</span></div><div><b>${(f.freq_self*100).toFixed(2)}%</b><span>你的话里出现</span></div><div><b>${(f.freq_base*100).toFixed(2)}%</b><span>别人的话里出现</span></div></div>
+    <h5>按月出现 · 共 ${num(f.n)} 次</h5><div class="spark">${f.months.map(([m,n])=>`<i style="height:${n/mx*100}%" title="${m}：${n}"></i>`).join("")}</div>
+    <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px"><span>${esc(f.months[0]?.[0]||"")}</span><span>${esc(f.months.at(-1)?.[0]||"")}</span></div>
+    <h5>亮得最强的原话</h5>${f.samples.map(s=>`<div class="quote"><div class="m"><span>${short(s.ts)} · 强度 ${s.act.toFixed(1)}</span>${s.conv_id?`<button data-c="${esc(s.conv_id)}">看对话 →</button>`:""}</div>${esc(s.text)}${s.omitted?"…":""}</div>`).join("")}
+    ${f.together.length?`<h5>经常一起亮的特征</h5><div class="toc">${f.together.map(t=>`<button class="chip" data-f2="${t.feature}">${esc(t.label||"#"+t.feature)} <small>${num(t.n)}</small></button>`).join("")}</div>`:""}`);
+  document.querySelectorAll("#dbody [data-c]").forEach(b=>b.addEventListener("click",()=>go("/c/"+encodeURIComponent(b.dataset.c))));
+  document.querySelectorAll("[data-f2]").forEach(b=>b.addEventListener("click",()=>openFeature(+b.dataset.f2)));
+}
+render();
+</script>
+</body>
+</html>

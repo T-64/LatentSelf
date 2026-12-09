@@ -1,0 +1,278 @@
+"""Local read-only web app: search, memory packs and SAE features in one page. Binds to loopback only."""
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import threading
+from urllib.parse import parse_qs, urlparse
+
+from .. import config
+from ..read_api import readonly
+from ..sources import conversation_url, turn_order
+
+HERE = Path(__file__).parent
+DEFAULT_RUN = "9b-bf16-L24-card-turn_self"
+ANSWER_CAP = 12000
+HTML_CAP = 60000
+PAGE = 40
+
+
+def summaries(con, ids):
+    if not ids:
+        return {}
+    marks = ",".join("?"*len(ids))
+    return {r["conv_id"]:dict(r) for r in con.execute(
+        f"SELECT conv_id,title,summary,kinds FROM conv_summary WHERE conv_id IN ({marks})",list(ids))}
+
+
+def kinds(value):
+    try:
+        return json.loads(value or "[]")
+    except ValueError:
+        return []
+
+
+def overview(con):
+    total = con.execute("SELECT count(*) n,min(first_ts) first,max(last_ts) last FROM conversation WHERE first_ts!=''").fetchone()
+    turns = con.execute("SELECT count(*) n,sum(is_paste=0) own FROM turn").fetchone()
+    months = [dict(m=r[0],n=r[1]) for r in con.execute(
+        "SELECT substr(first_ts,1,7) m,count(*) FROM conversation WHERE first_ts!='' GROUP BY m ORDER BY m")]
+    recent = [dict(r) for r in con.execute("""SELECT c.id conv_id,c.first_ts,c.last_ts,c.n_turns,c.source,s.title,s.summary,s.kinds
+        FROM conversation c LEFT JOIN conv_summary s ON s.conv_id=c.id WHERE c.first_ts!=''
+        ORDER BY c.last_ts DESC LIMIT 12""")]
+    for r in recent:
+        r["kinds"] = kinds(r["kinds"])
+    themes = Counter(k for (v,) in con.execute("SELECT kinds FROM conv_summary") for k in kinds(v))
+    digest = con.execute("SELECT period,body_md FROM digest ORDER BY period DESC LIMIT 1").fetchone()
+    return dict(conversations=total["n"],first=total["first"],last=total["last"],turns=turns["n"],own_turns=turns["own"],
+                months=months,recent=recent,themes=themes.most_common(12),digest=dict(digest) if digest else None)
+
+
+def browse(con, kind):
+    """Conversations the summarizer filed under one theme, newest first."""
+    rows = [dict(r) for r in con.execute("""SELECT c.id conv_id,c.first_ts,c.last_ts,c.n_turns,s.title,s.summary,s.kinds
+        FROM conv_summary s JOIN conversation c ON c.id=s.conv_id WHERE EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value=?)
+        ORDER BY c.last_ts DESC""",(kind,))]
+    for r in rows:
+        r.update(kinds=kinds(r["kinds"]),snippets=[],hits=0)
+    return dict(kind=kind,total=len(rows),results=rows[:PAGE*2])
+
+
+def memory_packs(root, query=None):
+    """Topic packs (<root>/<topic>/MEMORY.md). With a query, only packs that mention it, best first."""
+    packs = []
+    for path in sorted(Path(root).glob("*/MEMORY.md")):
+        topic = path.parent.name
+        if topic.startswith("_"):
+            continue
+        text = path.read_text(errors="replace")
+        if query:
+            hits = text.count(query) + 20*(query in topic)
+            if not hits:
+                continue
+        else:
+            hits = 0
+        at = text.find(query) if query else -1
+        if query and query in topic:
+            tail = text.rstrip()[-400:]
+            excerpt = tail[tail.find("\n")+1:] if "\n" in tail else tail
+        else:
+            excerpt = text[max(0,at-60):at+180] if at>=0 else text[:240]
+        packs.append(dict(topic=topic,hits=hits,chars=len(text),excerpt=excerpt))
+    return sorted(packs,key=lambda p:(-p["hits"],p["topic"]))
+
+
+def memory_pack(root, topic):
+    names = {p.parent.name:p for p in Path(root).glob("*/MEMORY.md")}
+    if topic not in names:
+        raise KeyError(topic)
+    return dict(topic=topic,text=names[topic].read_text(errors="replace"))
+
+
+def literal_conversations(con, query, ids, *, own=False):
+    """Conversations whose text contains the query verbatim (FTS phrase matching misses unsegmented Chinese)."""
+    found = set()
+    for start in range(0,len(ids),400):
+        part = ids[start:start+400]
+        marks = ",".join("?"*len(part))
+        sql = f"""SELECT DISTINCT tc.conv_id FROM turn_conv tc JOIN turn t ON t.id=tc.turn_id
+            WHERE tc.conv_id IN ({marks}) AND (""" + ("t.is_paste=0 AND instr(t.prompt,?)>0)" if own else
+            "instr(t.prompt,?)>0 OR EXISTS (SELECT 1 FROM answer a WHERE a.turn_id=t.id AND instr(a.text,?)>0))")
+        found.update(r[0] for r in con.execute(sql,[*part,query] if own else [*part,query,query]))
+    return found
+
+
+def search_page(con, query, *, own=False, sort="score", since=None, retrieve=None):
+    from ..search import search
+    retrieve = retrieve or search
+    result = retrieve(con,query,since=since,own_only=own,sort="score")
+    rows = result["results"]
+    meta = summaries(con,[r["conv_id"] for r in rows])
+    turn_ids = [s["turn_id"] for r in rows for s in r["snippets"]]
+    pasted = set()
+    for start in range(0,len(turn_ids),500):
+        part = turn_ids[start:start+500]
+        pasted.update(r[0] for r in con.execute(
+            f"SELECT id FROM turn WHERE is_paste=1 AND id IN ({','.join('?'*len(part))})",part))
+    for r in rows:
+        m = meta.get(r["conv_id"],{})
+        r.update(title=m.get("title") or r["first_prompt"][:40],summary=m.get("summary") or "",kinds=kinds(m.get("kinds")))
+        for s in r["snippets"]:
+            s["pasted"] = s["turn_id"] in pasted
+        # Fused rank scores sit near 1/60 per route; a title or summary mention is worth roughly one route.
+        bonus = 0.03*(query in r["title"]) + 0.015*(query in r["summary"])
+        if r["snippets"] and all(s["pasted"] for s in r["snippets"]):
+            bonus -= r["score"]/2
+        r["rank"] = r["score"]+bonus
+    said = literal_conversations(con,query,[r["conv_id"] for r in rows],own=own)
+    for r in rows:
+        r["literal"] = r["conv_id"] in said or query in r["title"] or query in r["summary"]
+    if sort=="time":
+        # Newest-first over everything would surface weak vector neighbours; keep conversations that say the words.
+        literal = [r for r in rows if r["literal"]]
+        rows = literal or sorted(rows,key=lambda r:-r["rank"])[:PAGE]
+        rows.sort(key=lambda r:(r["last_ts"],r["conv_id"]),reverse=True)
+    else:
+        rows.sort(key=lambda r:-r["rank"])
+    for r in rows:
+        r.pop("first_prompt",None)
+        r.pop("images",None)
+    return dict(query=query,notices=result["notices"],total=len(rows),results=rows[:PAGE])
+
+
+def conversation(con, cid):
+    head = con.execute("SELECT id,source,first_ts,last_ts,n_turns FROM conversation WHERE id=?",(cid,)).fetchone()
+    if not head:
+        raise KeyError(cid)
+    meta = summaries(con,[cid]).get(cid,{})
+    turns = []
+    for t in con.execute(f"""SELECT t.id,t.ts,t.kind,t.prompt,t.is_paste FROM turn t JOIN turn_conv tc ON tc.turn_id=t.id
+            WHERE tc.conv_id=? ORDER BY {turn_order(con,cid)}""",(cid,)):
+        row = con.execute("SELECT html,text FROM answer WHERE turn_id=? ORDER BY draft_idx LIMIT 1",(t["id"],)).fetchone()
+        # The stored plain text drops some inline spans; the page sanitizes and renders the HTML instead.
+        html = (row["html"] or "") if row else ""
+        answer = (row["text"] or "") if row else ""
+        files = [a[0] for a in con.execute("SELECT coalesce(orig_name,caption,'附件') FROM attachment WHERE turn_id=? ORDER BY pos",(t["id"],))]
+        turns.append(dict(id=t["id"],ts=t["ts"],prompt=t["prompt"],pasted=bool(t["is_paste"]),files=files,
+                          answer=answer[:ANSWER_CAP],answer_omitted=max(0,len(answer)-ANSWER_CAP),
+                          html=html if len(html)<=HTML_CAP else ""))
+    return dict(dict(head),title=meta.get("title"),summary=meta.get("summary"),kinds=kinds(meta.get("kinds")),
+                url=conversation_url(con,cid),turns=turns)
+
+
+class Features:
+    """Feature list and detail pages. Co-activation needs one pass over millions of rows, so it loads once, lazily."""
+    def __init__(self, db_path, run):
+        self.db_path, self.run = db_path, run
+        self.lock = threading.Lock()
+        self._together = None
+        self._listing = None
+
+    def listing(self, con):
+        if self._listing is None:
+            self._listing = self._list(con)
+        return self._listing
+
+    def _list(self, con):
+        from ..interp.dashboard import detection_scores
+        scores = detection_scores(con,self.run)
+        rows = [dict(r) for r in con.execute("""WITH n AS (SELECT a.feature,count(*) AS n FROM sae_act a
+            JOIN turn t ON t.id=a.unit_id WHERE a.run_id=? AND t.is_paste=0 GROUP BY a.feature)
+            SELECT f.feature,f.label,f.label_note,f.enrich_z,f.freq_self,f.freq_base,n.n FROM feature f JOIN n USING(feature)
+            WHERE f.run_id=? AND f.label IS NOT NULL AND n.n>=5 ORDER BY f.enrich_z DESC""",(self.run,self.run))]
+        for r in rows:
+            r["score"],r["method"] = scores.get(r["feature"],(None,None))
+        return dict(run=self.run,features=rows)
+
+    def together(self):
+        with self.lock:
+            if self._together is None:
+                con = readonly(self.db_path)
+                units_of,features_of = {},{}
+                for unit,f in con.execute("SELECT unit_id,feature FROM sae_act WHERE run_id=?",(self.run,)):
+                    units_of.setdefault(f,[]).append(unit)
+                    features_of.setdefault(unit,[]).append(f)
+                con.close()
+                self._together = (units_of,features_of)
+            return self._together
+
+    def detail(self, con, feature):
+        from ..analysis.report import search_feature
+        row = con.execute("SELECT feature,label,label_note,enrich_z,freq_self,freq_base FROM feature WHERE run_id=? AND feature=?",
+                          (self.run,feature)).fetchone()
+        if not row:
+            raise KeyError(feature)
+        hits = search_feature(con,self.run,feature)
+        own = [h for h in hits if h["prompt"]]
+        months = Counter((h["ts"] or "")[:7] or "未知" for h in hits)
+        units_of,features_of = self.together()
+        co = Counter(o for u in units_of.get(feature,[]) for o in features_of[u] if o!=feature).most_common(10)
+        labels = dict(con.execute(f"SELECT feature,label FROM feature WHERE run_id=? AND feature IN ({','.join('?'*len(co)) or 'NULL'})",
+                                  [self.run,*[f for f,_ in co]]))
+        return dict(dict(row),n=len(hits),months=sorted(months.items()),
+                    samples=[dict(text=h["prompt"][:500],omitted=max(0,len(h["prompt"])-500),ts=h["ts"],act=h["act"],
+                                  conv_id=h["conv_id"],url=h["url"]) for h in own[:16]],
+                    together=[dict(feature=f,label=labels.get(f),n=n) for f,n in co])
+
+
+def make_handler(db_path, memory_root, features):
+    index = (HERE/"index.html").read_bytes()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def send(self, code, body, kind="application/json; charset=utf-8"):
+            self.send_response(code)
+            self.send_header("Content-Type",kind)
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            q = {k:v[-1] for k,v in parse_qs(url.query).items()}
+            if url.path in ("/","/index.html"):
+                return self.send(200,index,"text/html; charset=utf-8")
+            con = readonly(db_path)
+            try:
+                if url.path=="/api/overview":
+                    data = overview(con)
+                elif url.path=="/api/search":
+                    query = q.get("q","").strip()
+                    if not query:
+                        raise ValueError("empty query")
+                    data = search_page(con,query,own=q.get("own")=="1",sort=q.get("sort","score"),since=q.get("since") or None)
+                    data["memory"] = memory_packs(memory_root,query)[:4]
+                elif url.path=="/api/browse":
+                    data = browse(con,q.get("kind",""))
+                elif url.path=="/api/conversation":
+                    data = conversation(con,q.get("id",""))
+                elif url.path=="/api/memory":
+                    data = memory_pack(memory_root,q["topic"]) if q.get("topic") else dict(packs=memory_packs(memory_root))
+                elif url.path=="/api/features":
+                    data = features.listing(con)
+                elif url.path=="/api/feature":
+                    data = features.detail(con,int(q.get("id","-1")))
+                else:
+                    return self.send(404,b'{"error":"not found"}')
+            except KeyError as e:
+                return self.send(404,json.dumps({"error":f"not found: {e}"},ensure_ascii=False).encode())
+            except ValueError as e:
+                return self.send(400,json.dumps({"error":str(e)},ensure_ascii=False).encode())
+            finally:
+                con.close()
+            self.send(200,json.dumps(data,ensure_ascii=False).encode())
+
+    return Handler
+
+
+def serve(port=8770, *, db_path=None, memory_root=None, run=DEFAULT_RUN):
+    db_path = db_path or config.DB_PATH
+    memory_root = memory_root or config.MEMORY
+    features = Features(db_path,run)
+    threading.Thread(target=features.together,daemon=True).start()
+    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features))
+    print(f"LatentSelf → http://127.0.0.1:{port}",flush=True)
+    server.serve_forever()
