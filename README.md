@@ -167,6 +167,21 @@ lself search --feature 123 --json
 
 话题聚类默认在服务器运行 Leiden。运行 `bash scripts/server/setup-analysis.sh` 可在服务器建立隔离的 Python 环境。Mac 只通过 SSH 发送本次计算的整数节点编号、邻接边及权重，返回四层社区编号。已在本机安装可选依赖时也可使用 `lself topics build --compute local`。
 
+### 多领域推荐（lself taste）
+
+```bash
+lself ingest --source claude          # claude.ai 导出和 Claude Code 会话（~/data/raw/claude、~/data/raw/sessions）
+lself taste catalog                   # 从你自己的原话里整理接触过的作品（电影、剧集、动画、书、漫画、音乐、演出、游戏、播客）
+lself taste recommend --background ~/t/_LatentSelf/PROFILE.md
+lself taste mark 镜子 like --note 冬天看的
+```
+
+导入 Claude 对话时只把你自己打的字当作提问，助手的回答存为回答，所以助手提到的作品不会算作你说过的。工具输出、斜杠命令和本地命令输出不导入，终端导出里和 JSONL 会话重复的提问会跳过。
+
+`taste` 默认用 Sonnet（`--llm claude`，通过 `claude -p`，需要先在终端里运行一次 `claude` 登录）。`--llm queue` 把每个请求写到 `taste/queue/`，由外部（比如 Claude 子 agent）把答案写到请求里的 `answer` 路径，再运行一次即可继续。`--llm codex` 仍可用 OpenAI。各阶段按内容哈希缓存，中断后从断点继续。Claude 对话单独分段读取，之前读过的段落沿用缓存（`LATENTSELF_TASTE_REUSE`，默认 `gpt-6.2-astra`）。推荐分七个书架（含「去处」），每部由第二次调用核对是否真实存在，剔除你已接触过的。
+
+网页的「推荐」页读 `taste/recs-latest.json`：按书架和稳妥、拓展、冒险分组，每部列出它和你说过的哪部作品相连，以及你当时的原话（点击在对话里搜这句话）。反馈按钮写入 `taste/feedback.json`，与 `lself taste mark` 相同，下一轮推荐会读到。这是网页唯一的写操作，只接受回环地址、同源、JSON 请求。
+
 ### 电影推荐
 
 设置 `LATENTSELF_CATALOG_SRC` 指向包含两个目录导出文件的文件夹。导入会按 IMDb ID 和 canonicalKey 合并。若私人目录只有精选清单、没有明确的观看状态，导入会报告数量并保留未知状态。可通过 `LATENTSELF_OWNER_LIST_STATUS` 将你明确指定的来源键映射到 `watched` 或 `wanted`。

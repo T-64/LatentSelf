@@ -26,6 +26,12 @@ def _con():
 
 
 def cmd_ingest(a):
+    if a.source == "claude":
+        from .ingest import claude
+        from contextlib import closing
+        with closing(connect_core(config.DB_PATH)) as con:
+            print(json.dumps(claude.ingest(con, a.snapshot or config.DATA / "raw"), ensure_ascii=False, indent=2))
+        return
     if a.source == "aistudio":
         from .ingest import aistudio
         from contextlib import closing
@@ -263,6 +269,51 @@ def cmd_digest(a):
         sys.exit(1)
 
 
+def cmd_taste(a):
+    """Catalog the works the owner discussed, then recommend from it.
+
+    --llm claude sends the owner's prompts to Anthropic through `claude -p` (Sonnet); --llm queue writes each
+    request to <work>/queue/ for an outside worker and exits 3 while answers are missing; --llm codex uses OpenAI."""
+    from .backends.llm import ClaudeLLM, CodexLLM, Pending, QueueLLM
+    from .exports import export_markdown
+    from . import taste
+    work = config.DATA/"processed"/"latentself"/"taste"
+    if a.action=="mark":
+        if not a.title or not a.verdict:
+            sys.exit("usage: lself taste mark TITLE {"+",".join(taste.VERDICTS)+"} [--note TEXT]")
+        print(json.dumps(taste.mark(work,a.title,a.verdict,a.note or ""),ensure_ascii=False))
+        return
+    if a.action=="feedback":
+        print(taste.feedback_text(taste.load_feedback(work)) or "no feedback yet")
+        return
+    con = _con()
+    make = dict(claude=lambda m,e: ClaudeLLM(), queue=lambda m,e: QueueLLM(work/"queue"),
+                codex=lambda m,e: CodexLLM(model=m,effort=e))[a.llm]
+    try:
+        catalog,stats = taste.build_catalog(con,make(a.reader,"high"),work,a.workers)
+    except Pending as exc:
+        print(json.dumps(dict(pending=str(exc),queue=str(work/"queue")),ensure_ascii=False))
+        sys.exit(3)
+    if stats.get("pending"):
+        print(json.dumps(dict(pending=stats["pending"],queue=str(work/"queue"),**{k:v for k,v in stats.items() if k!="failures"}),ensure_ascii=False))
+        sys.exit(3)
+    if catalog is None:
+        print(json.dumps(stats,ensure_ascii=False))
+        sys.exit(1)
+    path = export_markdown(con,config.OUT/"taste"/"作品集.md",taste.render_catalog(catalog))
+    stats["catalog"] = str(path)
+    if a.action=="recommend":
+        background = Path(a.background).expanduser().read_text(encoding="utf-8") if a.background else ""
+        try:
+            text = taste.build_recs(catalog,make(a.writer,"high"),make(a.checker,"medium"),work,background,a.workers,a.n)
+        except Pending as exc:
+            print(json.dumps(dict(pending=str(exc),queue=str(work/"queue")),ensure_ascii=False))
+            sys.exit(3)
+        stats["recommendations"] = str(export_markdown(con,config.OUT/"taste"/"推荐.md",text))
+    stats.pop("failures",None)
+    print(json.dumps(stats,ensure_ascii=False))
+
+
 def cmd_facts(a):
     from .backends.embed import Embedder,VL
     from .backends.llm import LocalLLM
@@ -278,7 +329,15 @@ def cmd_facts(a):
         backend = Embedder(read_policy(con).get("text_model",VL))
         result = merge(con,LocalLLM(),backend,a.vectors_only)
     elif a.action=="verify":
-        result = verify(con,LocalLLM())
+        result = verify(con,LocalLLM(),workers=a.workers)
+    elif a.action=="slots":
+        from .backends.llm import CodexLLM
+        from .fact_slots import canonicalize,label,resolve
+        llm = CodexLLM() if a.codex else LocalLLM()
+        result = label(con,llm,workers=a.workers)
+        if not result["failed"] and not result.get("interrupted"):
+            result.update(canonical=canonicalize(con,llm))
+            result.update(resolve(con))
     elif a.action=="export":
         result = export_facts(con,config.OUT)
     else:
@@ -482,6 +541,19 @@ def main(argv=None):
     s.add_argument("--level",choices=("month","quarter","year"))
     s.add_argument("--period")
     s.set_defaults(f=cmd_digest)
+    s = sub.add_parser("taste",help="catalog discussed works and recommend new ones (Sonnet by default)")
+    s.add_argument("--llm",choices=("claude","queue","codex"),default="claude",help="claude: Sonnet via claude -p; queue: files for an outside worker; codex: OpenAI")
+    s.add_argument("action",choices=("catalog","recommend","mark","feedback"))
+    s.add_argument("title",nargs="?",help="mark: the work's title, as written in 推荐.md")
+    s.add_argument("verdict",nargs="?",choices=("like","dislike","seen","want","skip"),help="mark: your verdict")
+    s.add_argument("--note",help="mark: why, in a few words (the recommender reads it)")
+    s.add_argument("--workers",type=int,default=16)
+    s.add_argument("--n",type=int,default=20,help="recommendations per shelf")
+    s.add_argument("--reader",default="gpt-6.2-astra")
+    s.add_argument("--writer",default="gpt-6.2-astra")
+    s.add_argument("--checker",default="gpt-6.2-sol",help="a different model from the writer")
+    s.add_argument("--background",help="a text file with the owner's background for the taste profile")
+    s.set_defaults(f=cmd_taste)
     s = sub.add_parser("facts",help="extract, reconcile and verify personal facts")
     steps = s.add_subparsers(dest="action",required=True)
     ex = steps.add_parser("extract")
@@ -489,7 +561,10 @@ def main(argv=None):
     ex.add_argument("--workers",type=int,default=1,help="concurrent model requests")
     ex.add_argument("--codex",action="store_true",help="send conversations to OpenAI through codex exec instead of the local server")
     steps.add_parser("merge").add_argument("--vectors-only",action="store_true")
-    steps.add_parser("verify")
+    steps.add_parser("verify").add_argument("--workers",type=int,default=1,help="concurrent model requests")
+    sl = steps.add_parser("slots",help="label single-valued attribute slots, then end facts a later value replaced")
+    sl.add_argument("--codex",action="store_true",help="label with Codex (sends fact texts to OpenAI)")
+    sl.add_argument("--workers",type=int,default=1,help="concurrent model requests")
     steps.add_parser("export")
     review = steps.add_parser("review")
     review.add_argument("--seed",type=int,default=42)
@@ -540,7 +615,7 @@ def main(argv=None):
     s.add_argument("--retry-errors", action="store_true")
     s.set_defaults(f=cmd_enrich)
     s = sub.add_parser("ingest"); s.add_argument("--snapshot")
-    s.add_argument("--source", choices=("gemini","aistudio"), default="gemini")
+    s.add_argument("--source", choices=("gemini","aistudio","claude"), default="gemini")
     s.set_defaults(f=cmd_ingest)
     s = sub.add_parser("stats"); s.set_defaults(f=cmd_stats)
     s = sub.add_parser("grep"); s.add_argument("text"); s.add_argument("--answers", action="store_true", help="also search Gemini's answers")

@@ -6,7 +6,8 @@ export function span(a?: string | null, b?: string | null) {
   if (!b || x === y) return x
   return x.slice(0, 4) === y.slice(0, 4) ? `${x} – ${y.slice(5)}` : `${x} – ${y}`
 }
-export const srcOf = (id: string) => (id.startsWith("aistudio:") ? "AI Studio" : "Gemini")
+export const srcOf = (id: string) =>
+  id.startsWith("aistudio:") ? "AI Studio" : id.startsWith("claude-code:") ? "Claude Code" : id.startsWith("claude:") ? "Claude" : "Gemini"
 export const pct = (x: number, d = 1) => (x * 100).toFixed(d) + "%"
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 export const isMobile = () => innerWidth <= 760

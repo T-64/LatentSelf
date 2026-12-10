@@ -307,7 +307,35 @@ class Features:
                     together=[dict(feature=f,label=labels.get(f),n=n) for f,n in co])
 
 
-def make_handler(db_path, memory_root, features, sky=None, explainer=None):
+def recommendations(work):
+    """The latest checked recommendations, the owner's verdicts, and each cited work's own words from the catalog."""
+    from .. import taste
+    work = Path(work)
+    latest = work/"recs-latest.json"
+    if not latest.is_file():
+        return dict(empty=True)
+    data = json.loads(latest.read_text(encoding="utf-8"))
+    catalog_file = work/"catalog.json"
+    catalog = json.loads(catalog_file.read_text(encoding="utf-8")) if catalog_file.is_file() else {}
+    met = {}
+    for domain,group in catalog.items():
+        for e in group["items"]:
+            for name in (e["title"],e.get("original_title") or ""):
+                if taste.norm(name):
+                    met.setdefault(taste.norm(name),dict(title=e["title"],domain=taste.DOMAINS.get(domain,domain),
+                        status=taste.STATUS.get(e["status"],e["status"]),quotes=e["quotes"][:2],
+                        impressions=e["impressions"][:280],sources=e["sources"][:2]))
+    verdicts = {taste.norm(f["title"]):f for f in taste.load_feedback(work)}
+    for shelf in data["shelves"]:
+        for r in shelf["kept"]:
+            r["met"] = [met[taste.norm(t)] for t in r.get("evidence",[]) if taste.norm(t) in met]
+            r["feedback"] = verdicts.get(taste.norm(r["title"]))
+    data["verdicts"] = taste.VERDICTS
+    data["counts"] = {taste.DOMAINS.get(d,d):len(g["items"]) for d,g in catalog.items()}
+    return data
+
+
+def make_handler(db_path, memory_root, features, sky=None, explainer=None, taste_work=None):
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -324,10 +352,35 @@ def make_handler(db_path, memory_root, features, sky=None, explainer=None):
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the page dropped a stale request (typing a new search aborts the old one)
 
-        def do_GET(self):
+        def local(self):
             # Refuse DNS-rebinding requests: a page on another site may resolve its own name to 127.0.0.1.
             host = (self.headers.get("Host") or "").rsplit(":",1)[0]
-            if host not in ("127.0.0.1","localhost"):
+            return host in ("127.0.0.1","localhost")
+
+        def do_POST(self):
+            """The one write: the owner's verdict on a recommendation, saved next to the recommender's cache."""
+            origin = urlparse(self.headers.get("Origin") or "")
+            if (not self.local() or origin.hostname not in ("127.0.0.1","localhost")
+                    or not (self.headers.get("Content-Type") or "").startswith("application/json")):
+                return self.send(403,b'{"error":"forbidden"}')
+            if urlparse(self.path).path!="/api/recs/feedback" or taste_work is None:
+                return self.send(404,b'{"error":"not found"}')
+            from .. import taste
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0<size<=4096:
+                    raise ValueError("body too large")
+                body = json.loads(self.rfile.read(size))
+                title,verdict,note = str(body["title"]).strip(),str(body["verdict"]),str(body.get("note") or "")[:300]
+                if not 0<len(title)<=200:
+                    raise ValueError("invalid title")
+                saved = taste.mark(taste_work,title,verdict,note)
+            except (KeyError,TypeError,ValueError) as e:
+                return self.send(400,json.dumps({"error":str(e)},ensure_ascii=False).encode())
+            self.send(200,json.dumps(saved,ensure_ascii=False).encode())
+
+        def do_GET(self):
+            if not self.local():
                 return self.send(403,b'{"error":"forbidden host"}')
             url = urlparse(self.path)
             q = {k:v[-1] for k,v in parse_qs(url.query).items()}
@@ -343,6 +396,10 @@ def make_handler(db_path, memory_root, features, sky=None, explainer=None):
                 if not f.is_relative_to(root) or not f.is_file() or f.suffix not in TYPES:
                     return self.send(404,b'{"error":"not found"}')
                 return self.send(200,f.read_bytes(),TYPES[f.suffix],cache="public, max-age=31536000, immutable")
+            if url.path=="/api/recs":
+                # Reads the recommender's files only; the database stays closed.
+                data = recommendations(taste_work) if taste_work else dict(empty=True)
+                return self.send(200,json.dumps(data,ensure_ascii=False).encode())
             con = readonly(db_path)
             try:
                 if url.path=="/api/overview":
@@ -411,6 +468,7 @@ def serve(port=8770, *, db_path=None, memory_root=None, run=DEFAULT_RUN):
         features.places()
         features.together()
     threading.Thread(target=warm,daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features,sky,explainer))
+    taste_work = Path(db_path).parent/"taste"
+    server = ThreadingHTTPServer(("127.0.0.1",port),make_handler(db_path,memory_root,features,sky,explainer,taste_work))
     print(f"LatentSelf → http://127.0.0.1:{port}",flush=True)
     server.serve_forever()
