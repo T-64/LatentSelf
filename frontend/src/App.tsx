@@ -48,12 +48,14 @@ function Masthead({ tab }: { tab: string }) {
   )
 }
 
-function Boot() {
-  const ready = useSky((s) => s.ready)
+/** Covers the page until the sky is placed. Full-page views (星表, 推荐, 原理) don't need the map, so they show at once. */
+function Boot({ skip }: { skip: boolean }) {
+  const loaded = useSky((s) => s.ready)
+  const ready = loaded || skip
   const q = useSkyQuery()
   const load = useSky((s) => s.load)
   const [slow, setSlow] = useState(false)
-  useEffect(() => { if (q.data?.stars && !ready) load(q.data.stars) }, [q.data, ready, load])
+  useEffect(() => { if (q.data?.stars && !loaded) load(q.data.stars) }, [q.data, loaded, load])
   useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t) }, [])
   return (
     <div aria-hidden={ready} className={cn("fixed inset-0 z-50 grid place-items-center bg-night transition-opacity duration-1000", ready && "pointer-events-none opacity-0")}>
@@ -166,7 +168,7 @@ export default function App() {
           </Drawer>
         </>
       )}
-      <Boot />
+      <Boot skip={full} />
     </>
   )
 }
