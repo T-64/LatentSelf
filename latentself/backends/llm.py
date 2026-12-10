@@ -80,3 +80,83 @@ class CodexLLM:
                 raise OSError(f"codex exec failed ({run.returncode}): {tail}")
             result = out.read_text()
         return json.loads(result) if json_schema else result
+
+
+SONNET = "claude-sonnet"
+
+
+class Pending(Exception):
+    """A request was queued for an outside worker; rerun once its answer file exists."""
+
+
+class ClaudeLLM:
+    """A chat backend that runs `claude -p` once per request, with no tools and no session saved.
+
+    The material goes through stdin and the run happens in an empty folder, so no project context
+    leaks in. The model is Sonnet; cache keys use the stable name SONNET so answers written by
+    QueueLLM workers are reused here.
+    """
+    model = SONNET
+
+    def __init__(self, cli_model=None):
+        self.cli_model = cli_model or os.environ.get("LATENTSELF_CLAUDE_MODEL", "sonnet")
+        self.binary = os.environ.get("LATENTSELF_CLAUDE", "claude")
+
+    def chat(self, messages, images=(), json_schema=None, max_tokens=None):
+        import json
+        import subprocess
+        import tempfile
+        from . import InferenceUnavailable
+        if images:
+            raise ValueError("the Claude CLI backend does not take images")
+        system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        data = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+        cmd = [self.binary, "-p", "--model", self.cli_model, "--tools", "", "--no-session-persistence",
+               "--setting-sources", "", "--output-format", "json", "--system-prompt", system]
+        if json_schema:
+            cmd += ["--json-schema", json.dumps(json_schema)]
+        with tempfile.TemporaryDirectory(prefix="lself-claude-") as tmp:
+            try:
+                run = subprocess.run(cmd + ["根据 stdin 中的材料直接回答。"], input=data, capture_output=True,
+                                     text=True, timeout=900, cwd=tmp)
+            except subprocess.TimeoutExpired as exc:
+                raise OSError("claude -p timed out") from exc
+        try:
+            reply = json.loads(run.stdout)
+        except ValueError:
+            raise OSError(f"claude -p failed ({run.returncode}): {(run.stderr or run.stdout)[-400:]}") from None
+        if reply.get("is_error"):
+            text = str(reply.get("result"))
+            if any(s in text.lower() for s in ("authenticate", "oauth", "limit", "quota", "401")):
+                raise InferenceUnavailable(f"claude unavailable: {text[:300]}")
+            raise OSError(f"claude -p error: {text[:300]}")
+        if json_schema:
+            out = reply.get("structured_output")
+            return out if out is not None else json.loads(reply["result"])
+        return reply["result"]
+
+
+class QueueLLM:
+    """Writes each uncached request to `<queue>/<name>.json` and raises Pending.
+
+    An outside worker (for example a Claude subagent) answers by writing the reply to the
+    request's `answer` path; the next run reads it from the cache like any other answer.
+    """
+    model = SONNET
+
+    def __init__(self, queue):
+        from pathlib import Path
+        self.queue = Path(queue)
+
+    def request(self, answer_path, messages, json_schema=None):
+        import json
+        self.queue.mkdir(parents=True, exist_ok=True)
+        system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        data = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+        req = dict(answer=str(answer_path), system=system, material=data, schema=json_schema,
+                   format=("a JSON object valid against schema" if json_schema else 'a JSON object {"text": "..."}'))
+        (self.queue / f"{answer_path.stem}.json").write_text(json.dumps(req, ensure_ascii=False, indent=1), encoding="utf-8")
+        raise Pending(str(answer_path))
+
+    def chat(self, messages, images=(), json_schema=None, max_tokens=None):
+        raise Pending("QueueLLM answers only through cached files")

@@ -208,3 +208,41 @@ class WebTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecsWebTest(unittest.TestCase):
+    def test_recs_page_and_feedback_write(self):
+        import tempfile
+        from pathlib import Path
+        from threading import Thread
+        from urllib.request import Request
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work/"catalog.json").write_text(json.dumps({"film": {"overview": "", "items": [dict(
+                domain="film", title="潜行者", original_title="Stalker", creator="塔可夫斯基", status="finished",
+                dates=[], impressions="慢", quotes=["看完很安静"], sources=["2026-01-01 · c"])]}}))
+            (work/"recs-latest.json").write_text(json.dumps(dict(date="2026-12-10", model="m", profile="p", shelves=[
+                dict(name="电影与剧集", dropped=[], kept=[dict(title="镜子", original_title=None, creator="塔可夫斯基",
+                    year=1975, why="w", evidence=["Stalker"], caveat="c", tier="safe", language="俄语", corrections=[])])])))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(work/"db", work/"t", None, taste_work=work))
+            Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            base = f"http://127.0.0.1:{server.server_port}"
+            page = json.load(urlopen(base+"/api/recs"))
+            rec = page["shelves"][0]["kept"][0]
+            self.assertEqual(rec["met"][0]["quotes"], ["看完很安静"])
+            self.assertIsNone(rec["feedback"])
+            post = lambda origin, body, kind="application/json": urlopen(Request(base+"/api/recs/feedback", data=body,
+                method="POST", headers={"Origin": origin, "Content-Type": kind}))
+            with self.assertRaises(HTTPError) as e:
+                post("https://evil.example", b'{"title":"x","verdict":"like"}')
+            self.assertEqual(e.exception.code, 403)
+            with self.assertRaises(HTTPError) as e:
+                post(base, b"title=x", "application/x-www-form-urlencoded")
+            self.assertEqual(e.exception.code, 403)
+            with self.assertRaises(HTTPError) as e:
+                post(base, b'{"title":"x","verdict":"nope"}')
+            self.assertEqual(e.exception.code, 400)
+            post(base, json.dumps({"title": "镜子", "verdict": "want", "note": "冬天看"}).encode())
+            self.assertEqual(json.load(urlopen(base+"/api/recs"))["shelves"][0]["kept"][0]["feedback"]["verdict"], "want")

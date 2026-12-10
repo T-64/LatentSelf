@@ -55,3 +55,33 @@ class TasteTest(unittest.TestCase):
             self.assertIn("看了，喜欢 | 录音那段太好了", feedback_text(items))
             with self.assertRaises(ValueError):
                 mark(work, "切腹", "meh")
+
+
+class QueueAndPartsTest(unittest.TestCase):
+    def test_queue_writes_a_request_and_a_written_answer_is_reused(self):
+        from latentself.backends.llm import Pending, QueueLLM
+        from latentself.taste import _ask
+        with TemporaryDirectory() as tmp:
+            llm = QueueLLM(Path(tmp) / "queue")
+            answer = Path(tmp) / "read" / "k.json"
+            with self.assertRaises(Pending):
+                _ask(llm, answer, "system", "material", {"type": "object"})
+            req = __import__("json").loads((Path(tmp) / "queue" / "k.json").read_text())
+            self.assertEqual((req["answer"], req["system"], req["material"]), (str(answer), "system", "material"))
+            answer.parent.mkdir()
+            answer.write_text('{"items": []}')
+            self.assertEqual(_ask(llm, answer, "system", "material", {"type": "object"}), {"items": []})
+
+    def test_claude_conversations_get_parts_of_their_own(self):
+        with TemporaryDirectory() as tmp:
+            db = connect(Path(tmp) / "db")
+            self.addCleanup(db.close)
+            for cid in ("g1", "claude:u1"):
+                db.execute("INSERT INTO conversation(id,source,first_ts,title) VALUES (?,'x','2026-07-01',?)", (cid, cid))
+                db.execute("INSERT INTO turn(id,source,kind,ts,prompt,snapshot) VALUES (?,'x','prompt','2026-07-01',?,'s')",
+                           ("t" + cid, "words " + cid))
+                db.execute("INSERT INTO turn_conv VALUES (?,?,0)", ("t" + cid, cid))
+            parts = material_parts(db)
+            by_month = dict(parts)
+            self.assertEqual(set(by_month), {"2026-07", "2026-07 · Claude"})
+            self.assertNotIn("claude:u1", by_month["2026-07"])

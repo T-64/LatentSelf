@@ -12,13 +12,15 @@ import { BrowseView, SearchView } from "@/views/Search"
 import { FeaturesView, MemoryView } from "@/views/Features"
 // The explainer brings the chart and t-SNE code; load it only when someone opens it.
 const HowView = lazy(() => import("@/views/How").then((m) => ({ default: m.HowView })))
+// Recommendations bring Markdown for the taste profile; load them on first visit.
+const RecsView = lazy(() => import("@/views/Recs").then((m) => ({ default: m.RecsView })))
 import { useSky as useSkyQuery } from "@/lib/api"
 import { go, useRoute, type Route } from "@/lib/route"
 import { fitAll, resetMap, useMap, useSky } from "@/store"
 import { cn } from "@/lib/utils"
 
-const TABS = [["/", "sky", "I", "星空"], ["/features", "features", "II", "星座"], ["/memory", "memory", "III", "星表"], ["/how", "how", "IV", "原理"]] as const
-const tabOf = (p: string) => (p === "/features" ? "features" : p === "/memory" ? "memory" : p === "/how" ? "how" : "sky")
+const TABS = [["/", "sky", "I", "星空"], ["/features", "features", "II", "星座"], ["/memory", "memory", "III", "星表"], ["/recs", "recs", "IV", "推荐"], ["/how", "how", "V", "原理"]] as const
+const tabOf = (p: string) => (p === "/features" ? "features" : p === "/memory" ? "memory" : p === "/recs" ? "recs" : p === "/how" ? "how" : "sky")
 
 function useMobile() {
   const [m, setM] = useState(() => matchMedia("(max-width: 760px)").matches)
@@ -103,8 +105,8 @@ export default function App() {
   // Layout effect: runs before the new view's own effects, so a view can set the sky up after the reset.
   useLayoutEffect(() => { resetMap(); useSide.setState({ side: null }) }, [baseKey])
   const tab = tabOf(base.path)
-  const full = base.path === "/memory" || base.path === "/how"
-  const home = !["/search", "/browse", "/features", "/memory", "/how"].includes(base.path)
+  const full = base.path === "/memory" || base.path === "/how" || base.path === "/recs"
+  const home = !["/search", "/browse", "/features", "/memory", "/how", "/recs"].includes(base.path)
   useEffect(() => { if (home) document.title = "LatentSelf · 潜我星图" }, [home])
 
   useEffect(() => {
@@ -127,6 +129,7 @@ export default function App() {
       <TimeBar hidden={full || (mobile && !!target)} />
       {base.path === "/memory" && <MemoryView />}
       {base.path === "/how" && <Suspense><HowView /></Suspense>}
+      {base.path === "/recs" && <Suspense><RecsView /></Suspense>}
 
       {!mobile ? (
         <ResizablePanelGroup orientation="horizontal" className="pointer-events-none fixed! inset-0 top-[72px] z-10 h-auto!">

@@ -15,9 +15,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import unicodedata
+
+from .backends.llm import Pending
 
 DOMAINS = {"film": "电影", "tv": "剧集", "anime": "动画", "book": "书", "comic": "漫画", "music": "音乐",
            "performance": "演出与展览", "game": "游戏", "podcast": "播客与视频", "own_work": "我自己的创作"}
@@ -59,7 +62,10 @@ SHELVES = {
     "非虚构（历史、思想、建筑、科学等）": ("book",),
     "音乐（专辑、作曲家、演出曲目）": ("music", "performance"),
     "游戏与播客": ("game", "podcast"),
+    "去处（城市、博物馆、建筑、音乐厅，斯图加特周边与欧洲）": (),
 }
+# Reader answers from earlier models stay valid for unchanged parts: the extraction does not depend on the shelf.
+REUSE = [m for m in os.environ.get("LATENTSELF_TASTE_REUSE", "gpt-6.2-astra").split(",") if m]
 
 READ_PROMPT = (
     "<stdin> 中是一个人写给 AI 助手的原话（只有他本人的话，没有助手回复，超长段落已截断），按对话分节，"
@@ -141,8 +147,10 @@ def _cached(path, make):
 
 
 def _ask(llm, path, prompt, material, schema=None):
-    reply = lambda: llm.chat([{"role": "system", "content": prompt}, {"role": "user", "content": material}],
-                             json_schema=schema)
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": material}]
+    if hasattr(llm, "request") and not path.is_file():
+        llm.request(path, messages, schema)
+    reply = lambda: llm.chat(messages, json_schema=schema)
     return _cached(path, (lambda: {"text": reply()}) if schema is None else reply)
 
 
@@ -180,10 +188,12 @@ def material_parts(con, cap=2000, limit=100_000):
         ORDER BY c.first_ts, c.id, t.ts, t.id""").fetchall()
     sections = defaultdict(dict)
     for cid, title, day, ts, prompt in rows:
+        # Claude conversations get parts of their own, so adding them leaves earlier parts (and their cache) unchanged.
+        group = " · Claude" if cid.startswith("claude") else ""
         text = (prompt or "").strip()
         if len(text) > cap:
             text = text[:cap] + f"……[省略 {len(text) - cap} 字]"
-        body = sections[(day or "")[:7] or "undated"].setdefault(cid, [f"## {day or '无日期'} · {title}", ""])
+        body = sections[((day or "")[:7] or "undated") + group].setdefault(cid, [f"## {day or '无日期'} · {title}", ""])
         body += [f"- ({(ts or '')[:10]}) " + text.replace("\n", "\n  "), ""]
     parts = []
     for month, convs in sections.items():
@@ -202,13 +212,24 @@ def material_parts(con, cap=2000, limit=100_000):
 def read_works(con, llm, work, workers=1, emit=print):
     parts = material_parts(con)
     stats = dict(parts=len(parts), failed=0, failures=[])
+    stats["pending"] = 0
     entries = []
+
+    def path(text):
+        for model in [llm.model, *REUSE]:
+            found = Path(work) / "read" / f"{_key(model, READ_PROMPT, text)}.json"
+            if found.is_file():
+                stats["reused" if model != llm.model else "cached"] = stats.get("reused" if model != llm.model else "cached", 0) + 1
+                return found
+        return Path(work) / "read" / f"{_key(llm.model, READ_PROMPT, text)}.json"
     with ThreadPoolExecutor(max(1, workers)) as pool:
-        futures = {pool.submit(_ask, llm, Path(work) / "read" / f"{_key(llm.model, READ_PROMPT, text)}.json",
-                               READ_PROMPT, f"# {month}\n\n{text}", ENTRIES): month for month, text in parts}
+        futures = {pool.submit(_ask, llm, path(text), READ_PROMPT, f"# {month}\n\n{text}", ENTRIES): month
+                   for month, text in parts}
         for n, future in enumerate(as_completed(futures), 1):
             try:
                 entries.extend(future.result()["items"])
+            except Pending:
+                stats["pending"] += 1
             except (OSError, ValueError, KeyError) as exc:
                 stats["failed"] += 1
                 stats["failures"].append(f"{futures[future]}: {str(exc)[:200]}")
@@ -259,11 +280,18 @@ def consolidate(llm, entries, work, workers=1):
             material = json.dumps(items, ensure_ascii=False)
             path = Path(work) / "domains" / f"{domain}-{_key(llm.model, prompt, material)}.json"
             futures[pool.submit(_ask, llm, path, prompt, material, DOMAIN_SCHEMA)] = domain
+        pending = 0
         for future in as_completed(futures):
-            result = future.result()
+            try:
+                result = future.result()
+            except Pending:
+                pending += 1
+                continue
             domain = futures[future]
             # The model may relabel; keep each entry on the shelf it was sent from.
             out[domain] = {"overview": result["overview"], "items": [{**e, "domain": domain} for e in result["items"]]}
+    if pending:
+        raise Pending(f"{pending} domain merges queued")
     return {d: out[d] for d in DOMAINS if d in out}
 
 
@@ -368,7 +396,7 @@ def render_recs(taste, shelves):
 
 def build_catalog(con, reader, work, workers=8, emit=print):
     entries, stats = read_works(con, reader, work, workers, emit)
-    if stats["failed"]:
+    if stats["failed"] or stats["pending"]:
         return None, stats
     # Parts finish in any order; sort so the merged material, and with it the cache key, is stable.
     entries.sort(key=lambda e: (e["domain"], (e["dates"][:1] or ["9999"])[0], e["title"], json.dumps(e, ensure_ascii=False)))
@@ -384,10 +412,20 @@ def build_recs(catalog, writer, checker, work, background="", workers=6, n=20, e
     taste = _ask(writer, Path(work) / f"profile-{_key(writer.model, PROFILE_PROMPT, material)}.json",
                  PROFILE_PROMPT, material)["text"]
     emit("profile done")
-    shelves = {}
+    shelves, pending = {}, 0
     with ThreadPoolExecutor(max(1, min(workers, len(SHELVES)))) as pool:
         futures = {pool.submit(recommend, writer, checker, s, taste, catalog, work, n, feedback): s for s in SHELVES}
         for future in as_completed(futures):
-            shelves[futures[future]] = future.result()
+            try:
+                shelves[futures[future]] = future.result()
+            except Pending:
+                pending += 1
+                continue
             emit(f"shelf done: {futures[future]}")
-    return render_recs(taste, {s: shelves[s] for s in SHELVES})
+    if pending:
+        raise Pending(f"{pending} shelves queued")
+    ordered = {s: shelves[s] for s in SHELVES}
+    latest = dict(date=date.today().isoformat(), model=writer.model, profile=taste,
+                  shelves=[dict(name=s, kept=k, dropped=d) for s, (k, d) in ordered.items()])
+    (Path(work) / "recs-latest.json").write_text(json.dumps(latest, ensure_ascii=False, indent=1), encoding="utf-8")
+    return render_recs(taste, ordered)
