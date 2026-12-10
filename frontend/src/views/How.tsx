@@ -81,7 +81,7 @@ const rawConfig = { own: { label: "自己写的", color: "var(--amber)" }, paste
 function Raw({ d }: { d: any }) {
   const s = d.sources
   return <Step i={1} id="raw" eyebrow="Raw · 导出文件" title="一切从导出文件开始">
-    <Txt>Google Takeout 里的 Gemini 活动记录，加上 AI Studio 的对话导出，被拆成三张表：<b>对话</b>、<b>轮次</b>（你发出的一条消息）和<b>回答</b>。整个过程只在本机，原始导出文件只读不改。</Txt>
+    <Txt>Google Takeout 里的 Gemini 活动记录、AI Studio 的对话导出，加上 claude.ai 的导出和 Claude Code 的会话记录（只把你自己打的字算作提问），被拆成三张表：<b>对话</b>、<b>轮次</b>（你发出的一条消息）和<b>回答</b>。整个过程只在本机，原始导出文件只读不改。</Txt>
     <Nums items={[[s.conversations, "段对话"], [s.turns, "轮你发的消息"], [s.answers, "条 AI 回答"], [s.attachments, "个附件"], [s.by_source.gemini || 0, "来自 Gemini"], [s.by_source.aistudio || 0, "来自 AI Studio"], [s.by_source.claude || 0, "来自 Claude"]]} />
     <Fig cap={<>每月的消息数 · {dot(s.first).slice(0, 7)} — {dot(s.last).slice(0, 7)}</>}>
       <ChartContainer config={rawConfig} className="aspect-auto h-44 w-full">

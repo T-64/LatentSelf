@@ -126,7 +126,7 @@ export function RecsView() {
         <div className="eyebrow">推荐 · Recommendations</div>
         <h2 className="mt-2 font-serif text-[clamp(30px,3.4vw,46px)] font-normal text-ink">接下来看什么</h2>
         <p className="mt-3 max-w-[40em] font-serif text-[15px] leading-[1.9] text-soft">
-          先从你写给 AI 的原话里整理出你接触过的 {met ? met.toLocaleString() : "所有"} 部作品，写成一份品味画像，再按类别推荐你还没碰过的。
+          先从你写给 AI 的原话里整理出你接触过的{met ? ` ${met.toLocaleString()} 部` : ""}作品，写成一份品味画像，再按类别推荐你还没碰过的。
           每一条都由第二个模型核对过是否真实存在，并点名它和你说过的哪部作品相连。点「喜欢」「不想看」，下一轮推荐会读到。
         </p>
         {recs.data && !recs.data.empty && <p className="mt-3 font-mono text-[11px] tracking-wide text-dim">{recs.data.date} · {total} 部 · 已反馈 {marked}</p>}
