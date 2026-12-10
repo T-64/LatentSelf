@@ -36,9 +36,8 @@ class FactMergeTest(unittest.TestCase):
             result = merge(db,llm,backend,emit=lambda _:None)
             self.assertEqual((result["same"],result["new_replaces_old"],result["different"]),(1,2,2))
             chain = {r[0]:tuple(r[1:]) for r in db.execute("SELECT text,status,superseded_by,date_to FROM fact")}
-            self.assertEqual(chain["A"],("superseded",fact_id("B"),"2024-01-03"))
-            self.assertEqual(chain["B"],("superseded",fact_id("C"),"2024-01-04"))
-            self.assertEqual(chain["C"][0],"active")
+            # Replace votes no longer end facts; the slot pass does that.
+            self.assertEqual({chain[t] for t in "ABC"},{("active",None,None)})
             self.assertEqual(db.execute("SELECT confidence FROM fact WHERE text='A'").fetchone()[0],3)
             self.assertEqual(db.execute("SELECT count(*) FROM fact_evidence").fetchone()[0],5)
             self.assertEqual(merge(db,llm,backend)["skipped"],5)
